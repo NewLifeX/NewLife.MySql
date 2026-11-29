@@ -295,6 +295,16 @@ public class LocalizationTests
         }
     }
 
+    [Fact(DisplayName = "程序集词表可由展示层显式注册")]
+    public void AssemblyLocalizationTableDiscoverable()
+    {
+        // 魔方服务器信息页只反射程序集元数据，未执行库代码时需通过该类型触发模块初始化
+        var assembly = typeof(MySqlConnection).Assembly;
+        var type = assembly.GetType("NewLife.LocalizationTable");
+        Assert.NotNull(type);
+        Assert.NotNull(type!.GetMethod("RegisterTables", BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic));
+    }
+
     [Fact(DisplayName = "程序集标题与描述可翻译")]
     public void AssemblyMetadataTranslates()
     {
