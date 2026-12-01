@@ -4,6 +4,16 @@
 
 ---
 
+## v1.7.2026.1201（2026-12-01）
+
+> 取代 v1.6.2026.1201：该版本的 NewLife.Core 依赖落后于生态当前版本。功能与包内容与 v1.6 一致，仅修正依赖。
+
+### 依赖更新
+- NewLife.Core 升级到 12.1.2026.1201
+- 测试与示例工程改用 NewLife.XCode 12.3.2026.1129-beta0910：正式版 12.3.2026.1024 尚未实现 NewLife.Core 12.1 为 `IManageUser` 新增的 `Id` 成员，同时使用会在加载 `XCode.Membership.User` 时抛 `TypeLoadException`；该依赖不进发布包
+
+---
+
 ## v1.6.2026.1201（2026-12-01）
 
 ### 新功能
@@ -59,7 +69,7 @@
 - 关闭夜间定时测试，AOT / 架构 / 移动端作业触发方式对齐，避免无效运行
 
 ### 依赖更新
-- NewLife.Core 升级到正式版 12.0.2026.1109；未采用 12.1.2026.1201，因为 12.1 为 `IManageUser` 新增了 `Id` 成员，而 NewLife.XCode 正式版 12.3.2026.1024 尚未实现，二者同时使用会在加载 `XCode.Membership.User` 时抛 `TypeLoadException`
+- NewLife.Core 升级到正式版 12.0.2026.1109
 - 测试与示例工程的 NewLife.XCode 升级到 12.3.2026.1024、NewLife.UnitTest 升级到 1.1.2026.102 正式版
 - 移除 `Doc/依赖版本.md`，依赖版本统一以 csproj 与 NuGet 为准
 

@@ -4,6 +4,16 @@ Pure C# high-performance MySQL driver. Zero third-party dependencies, pipelined 
 
 ---
 
+## v1.7.2026.1201 (2026-12-01)
+
+> Supersedes v1.6.2026.1201, whose NewLife.Core dependency lagged behind the current ecosystem version. Features and package contents are identical to v1.6; only dependencies change.
+
+### Dependency Updates
+- NewLife.Core upgraded to 12.1.2026.1201
+- Test and sample projects move to NewLife.XCode 12.3.2026.1129-beta0910: stable 12.3.2026.1024 does not implement the `Id` member that NewLife.Core 12.1 adds to `IManageUser`, and the pair throws `TypeLoadException` when loading `XCode.Membership.User`; this dependency is not part of the shipped packages
+
+---
+
 ## v1.6.2026.1201 (2026-12-01)
 
 ### New Features
@@ -59,7 +69,7 @@ Pure C# high-performance MySQL driver. Zero third-party dependencies, pipelined 
 - Nightly scheduled tests disabled; AOT / architecture / mobile jobs aligned on trigger paths to avoid wasted runs
 
 ### Dependency Updates
-- NewLife.Core upgraded to the stable 12.0.2026.1109; 12.1.2026.1201 is intentionally skipped because it adds an `Id` member to `IManageUser` that stable NewLife.XCode 12.3.2026.1024 does not implement, and the combination fails with a `TypeLoadException` when loading `XCode.Membership.User`
+- NewLife.Core upgraded to the stable 12.0.2026.1109
 - Test and sample projects move to stable NewLife.XCode 12.3.2026.1024 and NewLife.UnitTest 1.1.2026.102
 - `Doc/依赖版本.md` removed; dependency versions now live only in the csproj files and NuGet
 

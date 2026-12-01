@@ -6,7 +6,7 @@
     <PackageDescription>纯 C# 高性能 MySQL ADO.NET 驱动，零第三方依赖，支持管道化批量执行、EF6/EF Core、NativeAOT 与 OpenTelemetry 链路追踪。Pure C# high-performance MySQL ADO.NET driver with zero third-party dependencies, pipelined batch execution, EF6/EF Core, NativeAOT and OpenTelemetry tracing.</PackageDescription>
     <Company>新生命开发团队</Company>
     <Copyright>©2002-2026 NewLife</Copyright>
-    <VersionPrefix>1.6</VersionPrefix>
+    <VersionPrefix>1.7</VersionPrefix>
     <VersionSuffix>$([System.DateTime]::Now.ToString(`yyyy.MMdd`))</VersionSuffix>
     <Version>$(VersionPrefix).$(VersionSuffix)</Version>
     <FileVersion>$(Version)</FileVersion>
@@ -34,7 +34,7 @@
     <RepositoryUrl>https://github.com/NewLifeX/NewLife.MySql</RepositoryUrl>
     <RepositoryType>git</RepositoryType>
     <PackageTags>MySQL;ADO.NET;database;driver;client;batch;bulk;MySqlBulkCopy;high-performance;async;MIT;XCode;国产;信创;高性能;批量;管道化;pipeline;OceanBase;TiDB;Doris;Aurora;CloudSQL;Geometry;compression;zlib;zstd;UnixSocket;WebAuthn;ORM;EF Core;DataReader;DataAdapter;DbBatch;NativeAOT;OpenTelemetry;Tracing;多语言;i18n;$(AssemblyName)</PackageTags>
-    <PackageReleaseNotes>新增 net11.0 目标框架与 zstd 压缩可选包 NewLife.MySql.Zstd，连接池自动回收空闲池；多语句默认开启，存储过程与批量语句开箱可用；支持超 16MB 报文分帧与二进制 DATETIME/TIME 微秒精度；SslMode 的 Verify 系列真正校验证书，消除 SQL 字面量拼接注入面并脱敏日志；修复连接池会话污染、Binlog 重连竞态、预编译与压缩路径等多处缺陷；逐行点查性能追平 MySqlConnector</PackageReleaseNotes>
+    <PackageReleaseNotes>新增 net11.0 目标框架与 zstd 压缩可选包 NewLife.MySql.Zstd，连接池自动回收空闲池；多语句默认开启，存储过程与批量语句开箱可用；支持超 16MB 报文分帧与二进制 DATETIME/TIME 微秒精度；SslMode 的 Verify 系列真正校验证书，消除 SQL 字面量拼接注入面并脱敏日志；修复连接池会话污染、Binlog 重连竞态、预编译与压缩路径等多处缺陷；逐行点查性能追平 MySqlConnector；依赖 NewLife.Core 12.1.2026.1201</PackageReleaseNotes>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <PublishRepositoryUrl>true</PublishRepositoryUrl>
     <EmbedUntrackedSources>true</EmbedUntrackedSources>
@@ -49,7 +49,7 @@
     </PackageReference>
   </ItemGroup>
   <ItemGroup>
-    <PackageReference Include="NewLife.Core" Version="12.0.2026.1109" />
+    <PackageReference Include="NewLife.Core" Version="12.1.2026.1201" />
   </ItemGroup>
   <ItemGroup>
     <Using Include="NewLife" />

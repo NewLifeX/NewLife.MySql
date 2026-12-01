@@ -6,7 +6,7 @@
     <PackageDescription>基于 NewLife.MySql 的 Entity Framework Core 数据库提供程序，纯 .NET 实现，零第三方依赖，支持管道化批量操作和 DbBatch。Entity Framework Core database provider built on NewLife.MySql. Pure .NET, zero third-party dependencies, supports pipelined batch operations and DbBatch.</PackageDescription>
     <Company>新生命开发团队</Company>
     <Copyright>©2002-2026 NewLife</Copyright>
-    <VersionPrefix>1.6</VersionPrefix>
+    <VersionPrefix>1.7</VersionPrefix>
     <VersionSuffix>$([System.DateTime]::Now.ToString(`yyyy.MMdd`))</VersionSuffix>
     <Version>$(VersionPrefix).$(VersionSuffix)</Version>
     <FileVersion>$(Version)</FileVersion>
@@ -34,7 +34,7 @@
     <RepositoryUrl>https://github.com/NewLifeX/NewLife.MySql</RepositoryUrl>
     <RepositoryType>git</RepositoryType>
     <PackageTags>新生命团队;X组件;NewLife;MySql;MySQL;ADO.NET;国产;EntityFrameworkCore;EFCore;多语言;i18n;$(AssemblyName)</PackageTags>
-    <PackageReleaseNotes>同步主驱动 v1.6：新增 net11.0 目标并升级 EF Core 11 依赖与 NewLife.Core 12.1 稳定版；修复类型映射与库名、表名转义；多语句默认开启后 EnsureCreated 与批量路径保持可用；跟随主驱动完成安全加固</PackageReleaseNotes>
+    <PackageReleaseNotes>同步主驱动 v1.7：新增 net11.0 目标并升级 EF Core 11 依赖与 NewLife.Core 12.1.2026.1201；修复类型映射与库名、表名转义；多语句默认开启后 EnsureCreated 与批量路径保持可用；跟随主驱动完成安全加固</PackageReleaseNotes>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <PublishRepositoryUrl>true</PublishRepositoryUrl>
     <EmbedUntrackedSources>true</EmbedUntrackedSources>
