@@ -4,6 +4,67 @@ Pure C# high-performance MySQL driver. Zero third-party dependencies, pipelined 
 
 ---
 
+## v1.6.2026.1201 (2026-12-01)
+
+### New Features
+- **net11.0 target framework**: Adds `net11.0` while keeping all 8 TFMs from `net45` to `net11`, with matching CI SDK and AOT/smoke toolchains
+- **Optional zstd package**: New `NewLife.MySql.Zstd` package (ZstdSharp.Port, MIT). Call `ZstdCompression.Use()` and set `CompressionAlgorithm=zstd`; the driver itself stays free of third-party dependencies
+- **Multi-statements on by default**: `AllowMultiStatements` defaults to `true`, so `MySqlBatch`, stored-procedure OUT/INOUT parameters and `INSERT;SELECT LAST_INSERT_ID()` work out of the box; when explicitly disabled the driver uses `COM_SET_OPTION` and restores the session when the reader closes, and auto-increment ID passback is now complete
+- **Idle pool cleanup**: Pools idle longer than `PoolExpireTime` (600 s by default) are retired, so long-running services no longer accumulate unused pools
+- **Packets over 16 MB**: Normal packets split and reassemble across the 16 MB boundary; compressed reads support continuation frames
+- **Microsecond precision**: Binary `DATETIME`/`TIME` keep microseconds instead of truncating fractional seconds
+- **Certificate validation**: `SslMode=VerifyCA/VerifyFull/VerifyIdentity` now really validates the server certificate chain and host name
+
+### Behavior Changes (Upgrade Notes)
+- `AllowMultiStatements` now defaults to `true`. For security-sensitive workloads set `AllowMultiStatements=false` so the server rejects stacked statements
+- The `SslMode` Verify family now validates certificates; misconfigured connections fail instead of silently degrading
+- Closing a connection while its reader is still open no longer returns the connection to the pool, surfacing leaks that were previously hidden
+- Sending more than 16 MB in compressed mode throws a clear exception; disable compression for sending or split the statement
+
+### Security Hardening
+- **SQL literal injection surface removed**: `String` parameters always go through escaping, and commands without parameters no longer rewrite user variables into placeholders
+- **Parameter lexing and retries**: Placeholder replacement and reconnect retries both understand `ANSI_QUOTES` and executable comments, so pseudo-placeholders inside comments are left alone
+- **Log redaction**: Command exceptions and protocol logs no longer expose sensitive content; oversized SQL is truncated to 4096 characters keeping both ends
+- **Protocol and authentication**: Length checks on authentication responses, plus hardening of TLS handshakes, charset handling and packet-size limits
+
+### Bug Fixes
+- **[fix] Connections and transactions**: Fixed pool session pollution after `ChangeDatabase`, slot leaks on slow networks, batch commands not inheriting transaction and timeout settings, and transactions staying pending after failure; pool identity now uses a password digest to avoid key collisions
+- **[fix] Binlog subscription**: Startup now takes a mutex gate and cleans up on failure, old sessions no longer overwrite a newer resume position, reconnects no longer spin or leak connections, and restart races plus event-loop cleanup were hardened
+- **[fix] Reader and commands**: Corrected the `HasRows` contract and compression-state reuse, batch read behavior and metadata queries; prepared statements now respond to `CommandText` changes, large parameters grow on demand, and MariaDB session reset detection was fixed
+- **[fix] Compression**: Empty payloads no longer rent zero-length buffers, length boundaries are tighter, and reads support continuation frames
+- **[fix] Authentication**: Fixed login with an empty password and `caching_sha2` fast authentication
+- **[fix] Timeouts**: Both the command-send phase and packet sending now honor `Timeout`, so blocked sends can be interrupted
+- **[fix] EF Core**: Corrected type mapping and database/table name escaping; `MySqlDatabaseCreator` `Create`/`Delete`/`Exists` stay functional
+- **[fix] Misc**: `TimeSpan` values outside MySQL `TIME` range now throw a clear exception, unopened/closed connections and readers without a current row throw clear exceptions, and adapter event arguments were corrected
+
+### Performance
+- **Row-by-row point queries match MySqlConnector**: A synchronous I/O fast path plus column metadata caching put single-row lookups on par with mainstream drivers
+- **Pooled compressed sends**: The compressed send path uses a pooled output stream with chunked compression and falls back to direct writes when the payload is incompressible
+- **Less repeated work**: Connection attributes are built once per process, and readers reuse packets instead of slicing per response
+- **Steady memory**: `BuildExecutePacket` handles, reader packets and batch buffers are returned promptly, so long batch runs no longer accumulate memory
+
+### Tests & Quality
+- More than 100 new regression tests covering protocol parsing, TLS, compression, Binlog, connection pooling, batches, EF Core and multi-statements
+- Several full re-audit rounds (the fourth through sixth) each drove fixes and new tests; the records live in the code audit document
+- AOT, instruction-set and mobile smoke matrices now run reliably after environment fixes
+
+### Documentation
+- README's performance and selection comparison redone with refreshed MySqlConnector / MySql.Data measurements
+- Competitive analysis and performance report trimmed to conclusion-first formats; the ecosystem map synced to 8 layers and 44 projects
+- README documents `SslMode` certificate validation; migration guides correct outdated conclusions; the audit record notes the `ANSI_QUOTES` parameter-lexing change
+
+### CI & Tooling
+- NuGet publishing moved to Trusted Publishing (OIDC) with the `nugetKey` fallback retained
+- New packet-slice check, plus a cross-platform path fix in the configuration-metadata check; CI pins `max_allowed_packet`
+- Nightly scheduled tests disabled; AOT / architecture / mobile jobs aligned on trigger paths to avoid wasted runs
+
+### Dependency Updates
+- NewLife.Core upgraded to the stable 12.0.2026.1109; 12.1.2026.1201 is intentionally skipped because it adds an `Id` member to `IManageUser` that stable NewLife.XCode 12.3.2026.1024 does not implement, and the combination fails with a `TypeLoadException` when loading `XCode.Membership.User`
+- Test and sample projects move to stable NewLife.XCode 12.3.2026.1024 and NewLife.UnitTest 1.1.2026.102
+- `Doc/依赖版本.md` removed; dependency versions now live only in the csproj files and NuGet
+
+---
+
 ## v1.5.2026.1024 (2026-10-24)
 
 ### New Features

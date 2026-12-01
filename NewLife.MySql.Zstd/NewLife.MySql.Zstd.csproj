@@ -4,7 +4,7 @@
     <PackageDescription>NewLife.MySql 的可选 zstd 压缩包。需要 CompressionAlgorithm=zstd 时安装；核心驱动保持零第三方依赖。Optional zstd compression provider for NewLife.MySql.</PackageDescription>
     <Company>新生命开发团队</Company>
     <Copyright>©2002-2026 NewLife</Copyright>
-    <VersionPrefix>1.5</VersionPrefix>
+    <VersionPrefix>1.6</VersionPrefix>
     <VersionSuffix>$([System.DateTime]::Now.ToString(`yyyy.MMdd`))</VersionSuffix>
     <Version>$(VersionPrefix).$(VersionSuffix)</Version>
     <FileVersion>$(Version)</FileVersion>
@@ -27,6 +27,7 @@
     <RepositoryUrl>https://github.com/NewLifeX/NewLife.MySql</RepositoryUrl>
     <RepositoryType>git</RepositoryType>
     <PackageTags>MySQL;ADO.NET;compression;zstd;zstandard;NewLife;$(AssemblyName)</PackageTags>
+    <PackageReleaseNotes>首个版本：为主驱动提供 zstd 压缩算法注册（ZstdCompression.Use()），连接串设置 CompressionAlgorithm=zstd 即可启用；基于 ZstdSharp.Port（MIT），主驱动保持零第三方依赖</PackageReleaseNotes>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <PublishRepositoryUrl>true</PublishRepositoryUrl>
     <EmbedUntrackedSources>true</EmbedUntrackedSources>
