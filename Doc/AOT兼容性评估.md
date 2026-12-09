@@ -5,13 +5,14 @@
 > 复验：2026-10-16 CI 扩展至主流 RID 矩阵（对照 NewLife.Core 做法）：`aot.yml` 覆盖 win-x64 / linux-x64 / win-arm64 / linux-arm64 / osx-x64 / osx-arm64 / linux-musl-x64 / linux-musl-arm64 / **linux-la64（龙芯，QEMU 仿真）**；`test.yml` 单元测试覆盖 win-x64 / linux-x64 / linux-arm64 / linux-la64。必选平台（阻断）：win-x64 / linux-x64 / linux-arm64；win-arm64 / osx-x64 / osx-arm64 / musl / linux-la64 先观察期（continue-on-error）。
 > 复验：2026-11-09（驱动 1.5.2026.1109 + NewLife.Core 12.0.2026.1109-beta0553 + NewLife.XCode 12.3.2026.1108-beta1704）win-x64 原生发布件 **27/27 场景全通**（含 P5 本地化）、ILC 0 条告警，分析器 net8.0/net10.0 0 条 IL 告警；连接属性改为进程级静态拼接，去掉逐连接反射。
 > 复验：2026-11-16（第五轮复审后）win-x64 NativeAOT 发布件 **27/27 全通**、ILC 0 条告警；S18 改为 TLS 连接（RegisterSlave 非 TLS 带口令已被拒绝），`--no-db` 纯内存场景全通。
+> 复验：2026-12-09（第六轮，去除解释器依赖）：`ReadModelsAsync<T>` 的实体 setter 改为**运行时分流**——JIT 下用 `Expression.Compile` 保速度，NativeAOT/裁剪下（`RuntimeFeature.IsDynamicCodeSupported=false`）改走 `PropertyInfo.SetValue + Convert.ChangeType`；win-x64 NativeAOT 发布件 **27/27 全通**（`IsDynamicCodeSupported=False` 下 S6 通过）、ILC 0 告警、分析器 0 告警；新增 partial trim 冒烟（实测 0 告警）与 zstd 可选包的 `IsAotCompatible` 门禁。
 
 ---
 
 ## 1. 结论摘要
 
 - **主链路在 NativeAOT 下实测可用**：12 个冒烟场景中 11 个在未做任何改造的情况下直接通过（连接、认证、查询、类型化读取、服务器预编译、字典参数集批量、值数组批量 + 管道化、事务、压缩协议、DataAdapter.Fill、MySqlBulkCopy、异步读取）。
-- **唯一功能性缺口是"元数据保留"而非"动态能力"**：`ReadModelsAsync<T>` 依赖运行时反射枚举实体属性与无参构造，AOT 裁剪后失败；补一处泛型入口注解（`DynamicallyAccessedMembers`）后 12/12 全通。驱动不使用 Reflection.Emit / DLR / 脚本等设计性不支持的动态能力；唯一的表达式编译（实体 setter）在 .NET 10 NativeAOT 由官方解释器承载，**实测 `Expression.Compile` 可用**。
+- **唯一功能性缺口是"元数据保留"而非"动态能力"**：`ReadModelsAsync<T>` 依赖运行时反射枚举实体属性与无参构造，AOT 裁剪后失败；补一处泛型入口注解（`DynamicallyAccessedMembers`）后 12/12 全通。驱动不使用 Reflection.Emit / DLR / 脚本等设计性不支持的动态能力。**2026-12-09 起实体 setter 按运行时能力分流**：JIT 用 `Expression.Compile`（接近直写代码），NativeAOT/裁剪用 `PropertyInfo.SetValue + Convert.ChangeType`，两种环境都不再依赖解释器兜底，`IsDynamicCodeSupported=False` 实测可用。
 - **静默降级已修复**：AOT 下 `ConnectAttributes` 私有属性被裁剪，握手连接属性块变为空（服务端 `session_connect_attrs` 实测 0 条），无异常、无日志；先改为 `typeof` 静态字面量取属性（P0-3），2026-11-09 进一步改为进程级静态拼接，AOT 复测 7 类属性完整下发（§2.2）。
 - **工作项已完成并实测**：P0（功能性三项）与 P1（告警收敛五项）已于 2026-10-09 实施完成——库自身 `IsAotCompatible` 常驻后 net8.0/net10.0 分析器 **0 条告警**、AOT 发布期驱动侧 **0 条**（§2.3），NativeAOT 复测 **24/24 场景全通**（S0~S19 + P1~P4，含连接属性、反射/表达式探针、链路追踪、Schema/DataSource/存储过程/Binlog/DataAdapter）。P2 验证闭环（冒烟工程入库与 CI 防回归）同日落地，见 §3。
 - **EF Core 提供程序已对齐**（2026-10-10）：`NewLife.MySql.EntityFrameworkCore` 打开 `IsAotCompatible` 后修复 `AddMySql<TContext>` 泛型注解（IL2091），net8.0/net10.0 分析器 **0 条告警**（§2.3）；运行时 AOT 能力取决于 EF Core 本体与编译模型，见 §4 边界。
@@ -39,7 +40,7 @@
 | S10b | 可选包 zstd | — | — | 未纳入 AOT 冒烟；使用前需自行验证 ZstdSharp.Port 在目标 RID 的裁剪/AOT 行为 |
 | S11 | 异步读取（ReadAsync） | ✅ | ✅ | ✅ |
 | S12 | 握手连接属性下发 | ✅ 7 类属性 | ❌ 静默丢失（0 条） | ✅ 7 类属性（P0-3 修复后） |
-| S13 | 反射/表达式探针（构造、属性、`Expression.Compile`） | ✅ | ❌ 构造与属性被裁剪 | ✅（P0 注解保留后） |
+| S13 | 反射/表达式探针（构造、属性、`Expression.Compile`） | ✅ | ❌ 构造与属性被裁剪 | ✅（P0 注解保留后；`Expression.Compile` 仅作环境探测，驱动不再依赖） |
 | S14 | 链路追踪（`ActivitySource` 埋点） | ✅ | — | ✅（SYS-11 新增） |
 | S15 | Schema 元数据（`GetSchema` TABLES/COLUMNS） | ✅ | — | ✅ |
 | S16 | `MySqlDataSource`（DbDataSource） | ✅ | — | ✅ |
@@ -95,7 +96,8 @@ AOT 发布期 ILC 对驱动报告 5 条唯一：`IL2075`（Authentication）、`
 
 | RID / 环境 | 执行方式 | 状态 |
 |-----------|---------|------|
-| win-x64 / .NET 10 | 本地 `dotnet publish -r win-x64` 原生运行 | ✅ 26/26 PASS（2026-10-15；S21 平台跳过），ILC 0 告警 |
+| win-x64 / .NET 10 | 本地 `dotnet publish -r win-x64` 原生运行 | ✅ 27/27 PASS（2026-12-09，`IsDynamicCodeSupported=False`），ILC 0 告警 |
+| win-x64 / .NET 10（partial trim） | 本地 `dotnet publish -p:AotSmokeTrimMode=partial`（`PublishTrimmed=true; TrimMode=partial`）运行 | ✅ `--no-db` 全通，ILLink 0 告警（2026-12-09）；CI `aot.yml` → native-smoke-trim（观察期） |
 | linux-x64 / .NET 10 | 本地 WSL（Ubuntu 24.04）发布 + 用户态 MySQL 8.0.46 原生运行（含 S21 Unix Socket）；CI `aot.yml` → native-smoke（运行器 MySQL 8，全量 27 场景） | ✅ 本地 26/26 PASS（2026-10-15，ILC 0 告警）；CI 作业待首次运行 |
 | win-x64 / .NET 10 | CI `aot.yml` → native-smoke（Windows 运行器仅有 MySQL 客户端，固定 `--no-db` 纯内存场景） | 作业已配置，待首次运行 |
 | linux-arm64 / .NET 10 | CI `aot.yml` → native-smoke（ubuntu-24.04-arm + 运行器 MySQL 8，全量 27 场景） | 作业已配置（必选平台），待首次运行 |
@@ -105,7 +107,29 @@ AOT 发布期 ILC 对驱动报告 5 条唯一：`IL2075`（Authentication）、`
 
 ---
 
+### 2.5 AOT 现状与剩余差距（2026-12-09 梳理）
+
+主链路 NativeAOT 已具备"可承诺"条件：`IsAotCompatible` 常驻 net8.0+、27 场景冒烟全通、ILC 与分析器 0 告警、CI 矩阵防回归。剩余差距集中在**裁剪契约声明**与**验证覆盖面**，没有新的阻断级缺陷。
+
+| # | 项 | 级别 | 现状 | 处置 |
+|---|---|------|------|------|
+| A1 | `ReadModelsAsync<T>` 的实体 setter 依赖 `Expression.Compile` | 高 | ✅ 已消除解释器依赖：JIT 走 `Expression.Compile`，AOT/裁剪走 `PropertyInfo.SetValue + Convert.ChangeType`（`RuntimeFeature.IsDynamicCodeSupported` 运行时分流） | 已完成；`IsDynamicCodeSupported=False` 下 S6 实测通过 |
+| A2 | `MySqlDataAdapter` 需要补 `RequiresDynamicCode` | — | ❌ 不成立：`DbDataAdapter` 基类只声明 `RequiresUnreferencedCode`，补 RDC 会触发 IL3051（重写签名不一致） | 已核实，保持原 RUC 标注；裁剪语义与基类一致 |
+| A3 | Schema 列类型流转的裁剪约束未声明 | 中高 | `QueryCollection` 用 `GetFieldType` 把类型送进 `DataTable.Columns`，此前无显式声明；`QueryCollection` 只消费驱动内置 BCL 类型 | 已加 `UnconditionalSuppressMessage(IL2072)` + 理由；S15 增加列类型/取值断言 |
+| A4 | 只验证 full trim，未覆盖 partial trim | 中 | `IsAotCompatible` 只开分析器；`PublishTrimmed; TrimMode=partial` 是 .NET 8 默认姿势 | 已新增 `aot.yml` → `native-smoke-trim`（partial + full，观察期）；本地实测 0 告警 |
+| A5 | 可选包 `NewLife.MySql.Zstd` 无 AOT 门禁 | 中 | 主包已过、可选包未知，构成盲区 | 已加 `IsAotCompatible`（net8+）并纳入 `analyzer` 作业；含上游 ZstdSharp.Port 在内 0 告警 |
+| A6 | 移动端 AOT/裁剪被冒烟绕过 | 中低 | `AndroidLinkMode=None`、`MtouchLink=None`，而 iOS AOT 强制、Android 商店默认裁剪 | 已加 `MobileSmokeLinkMode` 开关（`SdkOnly` 可跑真实裁剪）；边界写入 §4 |
+| B1 | `ConnectAttributes` 用 `GetCustomAttribute<TargetFrameworkAttribute>` | 低 | 静态拼接后仅进程初始化一次；S12 已断言 `_framework` 存在 | 不改 |
+| B2 | `Assembly.GetExecutingAssembly().GetName()`（SchemaProvider / ActivitySource） | 低 | `AssemblyName` 在裁剪下始终可用 | 不改 |
+| B3 | `GetManifestResourceStream("NewLife.MySql.ReservedWords.txt")` | 低 | EmbeddedResource 默认不裁剪 | 不改 |
+
+> 裁剪矩阵的工程约束（实测）：`PublishTrimmed`/`PublishAot` 若用命令行全局属性，会波及被引用多目标项目（`NewLife.MySql` 含 net45）并报 `NETSDK1124`。因此统一在 `AotSmoke.csproj` 内以 `AotSmokeTrimMode` 属性声明。
+
+---
+
 ## 3. 工作项清单（改造路线）
+
+> **状态（2026-12-09）**：A1/A3/A4/A5/A6 已实施（见 §2.5）；A2 经核实不成立（基类契约不允许）。win-x64 NativeAOT 27/27 全通、ILC 0 告警、partial trim 0 告警。
 
 > **状态（2026-10-09）**：P0-1 ~ P0-3、P1-1 ~ P1-5 与 P2-1/P2-2 **已全部实施并通过验证**（详见 §1/§2 复测数据）。
 > **状态（2026-10-10）**：场景扩展至 24 项（新增 Schema/DataSource/存储过程/Binlog/DataAdapter 与 4 项纯内存）；CI 新增 Windows NativeAOT 作业并扩大分析器守卫范围（含 EF Core 提供程序）；EF Core 提供程序注解对齐后 0 告警。
@@ -142,6 +166,7 @@ AOT 发布期 ILC 对驱动报告 5 条唯一：`IL2075`（Authentication）、`
 - 驱动所用 Core 能力已经是 AOT 友好的：包数据（`IPacket`）、`SpanReader`、日志、定时器均为 Core 声明的"核心链路已支持"范围。
 - Core 12 新增 `Reflect.CreateInstance<T>` / `GetPropertyEx<T>` 等泛型入口可作为 P0-1 的实现备选（把保留要求放到泛型参数上）。
 - 若后续 Core 收紧 `Expression.Compile`（当前 .NET 10 NativeAOT 经解释器可用），实体 setter 可切换到 Core 的 `MemberAccessorTable`（源生成器生成，AOT 友好）。
+  - **已处理（2026-12-09）**：实体 setter 已按运行时能力分流（JIT → `Expression.Compile`，AOT → 反射），不再依赖解释器；后续若要进一步降低 AOT 下的逐行反射开销，可切换到 Core 的 `MemberAccessorTable`，属性能优化项而非 AOT 兼容项。
 
 ---
 
@@ -152,6 +177,8 @@ AOT 发布期 ILC 对驱动报告 5 条唯一：`IL2075`（Authentication）、`
 | EF Core Provider 包 | `NewLife.MySql.EntityFrameworkCore`（net6/8/10）已启用 `IsAotCompatible` 并通过分析器（0 告警），注解完整；**运行时** AOT 能力取决于 EF Core 本体（EF Core 10 起支持编译模型 + NativeAOT 的受限场景），提供程序侧不做额外承诺，端到端 EF AOT 实测不在本次范围 |
 | EF6 Provider 包 | `NewLife.MySql.EntityFramework` 目标 net472，与 NativeAOT 无关 |
 | 低版本目标 | net45/net461/netstandard2.0/2.1/net6.0 不在 AOT 支持范围（AOT 自 net8.0 起；net6.0 需实验开关） |
+| 移动端（iOS / Android） | iOS 的 AOT 是平台强制特性，Android 发布到商店默认 `PublishTrimmed=true`。`Samples/MobileSmoke` 默认 `AndroidLinkMode=None`/`MtouchLink=None`（关闭程序集裁剪）以保证反射与 `GetExportedTypes` 可用；需要验证真实链路裁剪时用 `-p:MobileSmokeLinkMode=SdkOnly` 跑冒烟。库侧 AOT 正确性由本文件的 NativeAOT 与 trim 矩阵保证，移动端端到端验证仍以该冒烟为准（观察期） |
+| 裁剪模式 | `IsAotCompatible` 只开分析器，不证明 ILC 行为；`aot.yml` 的 `native-smoke-trim` 作业覆盖 `TrimMode=partial`（.NET 8 默认）与 `full` 两种裁剪策略（观察期：稳定后转阻断） |
 | 动态能力 | 驱动不使用脚本/插件/DLR 等设计性不支持的动态能力，无需守卫降级 |
 | linux-loongarch64（龙芯） | .NET 官方将 linux-loongarch64 列为 community-supported（不发布 runtime/targeting/ILCompiler 包）；龙芯官方 .NET 10 SDK 提供 la64 运行时与 Crossgen2（ReadyToRun），尚未提供 NativeAOT 目标。CI 以 QEMU 仿真覆盖 JIT 冒烟、自包含原生可执行文件运行与单元测试（观察期：可运行、失败不阻断——QEMU 内核与龙芯用户态 glibc 的信号 ABI 不兼容（16 字节 sigset 对 8 字节），官方 .NET CLI 启动即 SIGABRT）；待上游或龙芯工具链提供 ILC 后启用真实 NativeAOT 发布 |
 
@@ -176,6 +203,12 @@ dotnet publish AotSmoke\AotSmoke.csproj -c Release -r win-x64 -o out
 
 **linux-x64 本地等价复现（2026-10-15 实测，免 sudo）**：
 
+```powershell
+# partial trim（.NET 8 默认 TrimMode）：PublishTrimmed 只在应用工程内声明，避免波及依赖项目的多目标构建
+dotnet publish AotSmoke\AotSmoke.csproj -c Release -r win-x64 -p:AotSmokeTrimMode=partial -o out-trim
+.\out-trim\AotSmoke.exe --no-db
+```
+
 ```bash
 # WSL Ubuntu 24.04：同步源码到 Linux 侧后本地发布（增量构建约 1 分钟）
 rsync -a --exclude .git --exclude Bin --exclude .vs --exclude bin --exclude obj /mnt/c/X/NewLife.MySql/ ~/nlmsql-build/
@@ -186,7 +219,7 @@ cd ~/nlmsql-build && ~/.dotnet/dotnet publish AotSmoke/AotSmoke.csproj -c Releas
 MYSQL_SOCKET=/tmp/mysqldata/mysql.sock /tmp/aotsmoke-linux/AotSmoke "Server=127.0.0.1;Port=3306;User Id=root;Password=root;Database=mysql"
 ```
 
-冒烟自建 `aotsmoke` 库，运行后可 `--drop` 清理。CI（[`.github/workflows/aot.yml`](../.github/workflows/aot.yml)）：RID 矩阵（win-x64 / linux-x64 / win-arm64 / linux-arm64 / osx-x64 / osx-arm64，每 RID 用原生 runner 真实发布与运行；linux 双平台连运行器 MySQL 8 执行全量 27 场景，其余 `--no-db`）、musl 容器（linux-musl-x64 / arm64）与龙芯 QEMU 作业（linux-la64，观察期：可运行、失败不阻断）分别执行冒烟；对分析器与 ILC 的 `warning IL####` 实施硬约束（命中即失败）。单元测试（[`.github/workflows/test.yml`](../.github/workflows/test.yml)）同样按 win-x64 / linux-x64 / linux-arm64 / linux-la64 矩阵执行。
+冒烟自建 `aotsmoke` 库，运行后可 `--drop` 清理。CI（[`.github/workflows/aot.yml`](../.github/workflows/aot.yml)）：RID 矩阵（win-x64 / linux-x64 / win-arm64 / linux-arm64 / osx-x64 / osx-arm64，每 RID 用原生 runner 真实发布与运行；linux 双平台连运行器 MySQL 8 执行全量 27 场景，其余 `--no-db`）、musl 容器（linux-musl-x64 / arm64）、龙芯 QEMU 作业（linux-la64）与裁剪模式作业（`native-smoke-trim`：linux-x64 的 `TrimMode=partial` 与 `full`）分别执行冒烟；对分析器与 ILC 的 `warning IL####` 实施硬约束（命中即失败）。观察期作业（musl / 龙芯 / trim）失败不阻断。`analyzer` 作业覆盖主驱动、zstd 可选包与 EF Core 提供程序的 net8.0/net10.0/net11.0。单元测试（[`.github/workflows/test.yml`](../.github/workflows/test.yml)）同样按 win-x64 / linux-x64 / linux-arm64 / linux-la64 矩阵执行。
 
 ---
 
