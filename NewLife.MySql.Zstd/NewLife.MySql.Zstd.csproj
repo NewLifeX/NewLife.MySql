@@ -19,6 +19,10 @@
     <NoWarn>1701;1702;NU5104;NETSDK1138;CS7035</NoWarn>
     <AnalysisLevel>latest</AnalysisLevel>
   </PropertyGroup>
+  <PropertyGroup Condition="$([MSBuild]::IsTargetFrameworkCompatible('$(TargetFramework)', 'net8.0'))">
+    <!-- net8.0+ 常驻启用裁剪/AOT 分析器，保证可选包与主驱动/上游 ZstdSharp.Port 的兼容性 0 告警 -->
+    <IsAotCompatible>true</IsAotCompatible>
+  </PropertyGroup>
   <PropertyGroup>
     <PackageId>$(AssemblyName)</PackageId>
     <Authors>$(Company)</Authors>

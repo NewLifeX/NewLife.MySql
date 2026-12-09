@@ -21,13 +21,17 @@
   <PropertyGroup Condition="$(TargetFramework.Contains('-android'))">
     <SupportedOSPlatformVersion>24</SupportedOSPlatformVersion>
     <AndroidPackageFormat>apk</AndroidPackageFormat>
-    <!-- 冒烟不评估裁剪体积，关闭链路裁剪以保证反射与 GetExportedTypes 可用 -->
-    <AndroidLinkMode>None</AndroidLinkMode>
+    <!-- 冒烟默认不评估裁剪体积，关闭链路裁剪以保证反射与 GetExportedTypes 可用。
+         CI 可用 -p:MobileSmokeLinkMode=SdkOnly 在真实链路裁剪下跑一遍（移动端发布到商店默认会裁剪） -->
+    <AndroidLinkMode Condition="'$(MobileSmokeLinkMode)' == ''">None</AndroidLinkMode>
+    <AndroidLinkMode Condition="'$(MobileSmokeLinkMode)' != ''">$(MobileSmokeLinkMode)</AndroidLinkMode>
   </PropertyGroup>
 
   <PropertyGroup Condition="$(TargetFramework.Contains('-ios'))">
     <SupportedOSPlatformVersion>13.0</SupportedOSPlatformVersion>
-    <MtouchLink>None</MtouchLink>
+    <!-- iOS 强制 AOT：MtouchLink=None 只关闭程序集裁剪，AOT 编译始终进行 -->
+    <MtouchLink Condition="'$(MobileSmokeLinkMode)' == ''">None</MtouchLink>
+    <MtouchLink Condition="'$(MobileSmokeLinkMode)' != ''">$(MobileSmokeLinkMode)</MtouchLink>
   </PropertyGroup>
 
   <ItemGroup>

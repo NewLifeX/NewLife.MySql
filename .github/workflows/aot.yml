@@ -5,6 +5,7 @@ on:
     branches: [ master, dev ]
     paths:
       - 'NewLife.MySql/**'
+      - 'NewLife.MySql.Zstd/**'
       - 'NewLife.MySql.EntityFrameworkCore/**'
       - 'AotSmoke/**'
       - 'Directory.Packages.props'
@@ -12,6 +13,7 @@ on:
   pull_request:
     paths:
       - 'NewLife.MySql/**'
+      - 'NewLife.MySql.Zstd/**'
       - 'NewLife.MySql.EntityFrameworkCore/**'
       - 'AotSmoke/**'
       - 'Directory.Packages.props'
@@ -35,7 +37,7 @@ jobs:
     - name: 构建驱动与 EF Core 提供程序（net8.0 / net10.0 / net11.0）并校验 0 条 IL 告警
       run: |
         set -o pipefail
-        for proj in NewLife.MySql/NewLife.MySql.csproj NewLife.MySql.EntityFrameworkCore/NewLife.MySql.EntityFrameworkCore.csproj; do
+        for proj in NewLife.MySql/NewLife.MySql.csproj NewLife.MySql.Zstd/NewLife.MySql.Zstd.csproj NewLife.MySql.EntityFrameworkCore/NewLife.MySql.EntityFrameworkCore.csproj; do
           for tfm in net8.0 net10.0 net11.0; do
             echo "===== ${proj} ${tfm} ====="
             log="build-$(basename ${proj} .csproj)-${tfm}.log"
@@ -140,6 +142,51 @@ jobs:
       if: ${{ !matrix.db }}
       shell: bash
       run: ./out/${{ matrix.bin }} --no-db
+
+  # 裁剪（trim）门禁：IsAotCompatible 只开分析器，不证明 ILC 在 partial trim 下的行为。
+  # 库消费者常见的另一个姿势是 PublishTrimmed=true 且保持 .NET 8 默认的 TrimMode=partial，
+  # 这里在必选平台 linux-x64 上真实裁剪发布并跑纯内存场景，与 NativeAOT（full trim）互为补充。
+  # 观察期：稳定全绿后转为阻断
+  native-smoke-trim:
+    name: Trim 冒烟（${{ matrix.rid }} / ${{ matrix.trimMode }}）
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - rid: linux-x64
+            trimMode: partial
+          - rid: linux-x64
+            trimMode: full
+
+    steps:
+    - uses: actions/checkout@v7
+    - name: Setup dotNET
+      uses: actions/setup-dotnet@v6
+      with:
+        dotnet-version: |
+          10.x
+          11.x
+    - name: 裁剪发布并校验 0 条 IL 告警
+      shell: bash
+      run: |
+        set -o pipefail
+        # PublishTrimmed/PublishAot 只在应用工程内声明：命令行全局属性会波及 NewLife.MySql 的全部 TFM（net45 → NETSDK1124）
+        dotnet publish AotSmoke/AotSmoke.csproj -c Release -r ${{ matrix.rid }} \
+          -p:AotSmokeTrimMode=${{ matrix.trimMode }} -o out-trim 2>&1 | tee publish.log
+        # 已知上游告警白名单与 native-smoke 保持一致（NewLife.Core 的 Android DynamicDependency）
+        known='IL2035: NewLife\.MachineInfo\.ReadDeviceInfo\(\): Unresolved assembly .Mono\.Android'
+        if grep -E 'warning IL[0-9]{4}' publish.log | grep -vE "$known" | grep .; then
+          echo "::error::裁剪发布存在 IL 告警，处理方式见 Doc/AOT兼容性评估.md"
+          exit 1
+        fi
+        echo "TrimMode=${{ matrix.trimMode }} 告警检查通过：0 条"
+    - name: 运行裁剪冒烟（--no-db 纯内存场景）
+      shell: bash
+      run: cd out-trim && ./AotSmoke --no-db
 
   # 观察期平台（win-arm64 / osx-*）：只在手动触发时跑，失败不阻断
   native-smoke-observing:

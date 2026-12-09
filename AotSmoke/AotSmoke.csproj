@@ -7,7 +7,10 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <LangVersion>latest</LangVersion>
     <!-- PublishAot 必须写在应用工程文件内，不用命令行全局属性（避免波及依赖项目的多目标构建） -->
-    <PublishAot>true</PublishAot>
+    <PublishAot Condition="'$(AotSmokeTrimMode)' == ''">true</PublishAot>
+    <!-- 裁剪矩阵用：PublishTrimmed 只在应用工程内声明，命令行全局属性会波及依赖项目全部 TFM（net45 报 NETSDK1124） -->
+    <PublishTrimmed Condition="'$(AotSmokeTrimMode)' != ''">true</PublishTrimmed>
+    <TrimMode Condition="'$(AotSmokeTrimMode)' != ''">$(AotSmokeTrimMode)</TrimMode>
     <InvariantGlobalization>false</InvariantGlobalization>
   </PropertyGroup>
 
