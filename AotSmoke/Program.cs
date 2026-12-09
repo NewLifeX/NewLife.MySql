@@ -277,7 +277,7 @@ static class Program
             if (names.Count < 7) throw new Exception($"属性数={names.Count}（应为 7 类），AOT 下元数据可能被裁剪");
         });
 
-        // S13 反射与表达式可用性（验证 ReadModels 依赖的元数据保留与 Expression.Compile 可用）
+        // S13 反射与表达式可用性（验证 ReadModels 依赖的元数据保留；Expression.Compile 只作环境探测，驱动已不再依赖）
         Run("S13 ReflectionProbe", () =>
         {
             if (typeof(Row).GetConstructor(Type.EmptyTypes) == null) throw new Exception("Row 无参构造未保留");
@@ -324,6 +324,16 @@ static class Program
             var columns = conn.GetSchema("COLUMNS");
             var colNames = columns.Rows.Cast<DataRow>().Select(e => Convert.ToString(e["COLUMN_NAME"])).ToList();
             if (!colNames.Contains("Price")) throw new Exception("Price 列缺失");
+
+            // 列类型流转到 DataTable.DataType 后，逐行取值不得因裁剪丢失成员而抛 MissingMemberException
+            foreach (DataRow row in columns.Rows)
+            {
+                if (Convert.ToString(row["COLUMN_NAME"]) != "Price") continue;
+                if (row["DATA_TYPE"] is not String dataType || dataType.Length == 0) throw new Exception("DATA_TYPE 列为空");
+            }
+
+            var dt = columns.Clone();
+            if (dt.Columns["DATA_TYPE"]!.DataType != typeof(String)) throw new Exception($"列类型={dt.Columns["DATA_TYPE"]!.DataType}");
         });
 
         // S16 DbDataSource（.NET 7+ 数据源抽象）

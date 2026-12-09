@@ -4,6 +4,9 @@ using System.Data;
 using System.Data.Common;
 using System.Diagnostics.CodeAnalysis;
 using System.Linq.Expressions;
+#if NET8_0_OR_GREATER
+using System.Runtime.CompilerServices;
+#endif
 using System.Reflection;
 using System.Text;
 using NewLife.Data;
@@ -768,16 +771,11 @@ public class MySqlDataReader : DbDataReader
         // 按 T 缓存属性映射，避免每次反射获取属性与构建字典
         var dic = GetModelProperties(typeof(T));
 
-        // 预计算列名到 setter 委托的映射数组，每行复用，消除逐行反射与字典查找
+        // 预计算列名到属性的映射数组，每行复用，消除逐行字典查找
         var colProps = new PropertyInfo?[count];
-        var setters = new Action<Object, Object?>?[count];
         for (var i = 0; i < count; i++)
         {
-            if (dic.TryGetValue(columns![i].Name, out var pi) && pi.CanWrite)
-            {
-                colProps[i] = pi;
-                setters[i] = GetModelSetter(pi);
-            }
+            if (dic.TryGetValue(columns![i].Name, out var pi) && pi.CanWrite) colProps[i] = pi;
         }
 
         var list = new List<T>();
@@ -803,8 +801,9 @@ public class MySqlDataReader : DbDataReader
             {
                 for (var i = 0; i < values.Length; i++)
                 {
-                    var setter = setters[i];
-                    if (setter == null || values[i] == DBNull.Value) continue;
+                    var pi = colProps[i];
+                    if (pi == null || values[i] == DBNull.Value) continue;
+                    var setter = GetModelSetter(pi);
                     setter(model, values[i]);
                 }
             }
@@ -835,10 +834,30 @@ public class MySqlDataReader : DbDataReader
     private static Action<Object, Object?> GetModelSetter(PropertyInfo pi)
         => _modelSetters.GetOrAdd(pi, BuildModelSetter);
 
-    /// <summary>编译属性 setter 委托。含 ChangeType 类型转换，消除逐行反射调用</summary>
+    /// <summary>构造属性 setter 委托。含 ChangeType 类型转换</summary>
+    /// <param name="pi">属性信息</param>
+    /// <returns>setter 委托</returns>
+    /// <remarks>
+    /// JIT 下用 <c>Expression.Compile</c> 生成 IL 加速赋值；NativeAOT/裁剪下不允许运行时造码，
+    /// 改用 <see cref="PropertyInfo.SetValue(Object, Object?)"/> + <see cref="Convert.ChangeType(Object, Type)"/>。
+    /// 两者语义等价（null 跳过赋值，保持属性默认值），由 <see cref="RuntimeFeature.IsDynamicCodeSupported"/> 在运行时二选一。
+    /// 属性元数据仍由 <see cref="ReadModelsAsync{T}"/> 的 <c>DynamicallyAccessedMembers</c> 注解保留。
+    /// </remarks>
+    private static Action<Object, Object?> BuildModelSetter(PropertyInfo pi)
+    {
+#if NET8_0_OR_GREATER
+        // NativeAOT/裁剪环境不支持动态代码，Expression.Compile 会退化到解释器甚至直接失败，此时走反射
+        if (!RuntimeFeature.IsDynamicCodeSupported) return BuildReflectionSetter(pi);
+#endif
+
+        return BuildExpressionSetter(pi);
+    }
+
+    /// <summary>用 Expression 编译属性 setter，JIT 下接近直写代码的速度</summary>
     /// <param name="pi">属性信息</param>
     /// <returns>编译后的 setter 委托</returns>
-    private static Action<Object, Object?> BuildModelSetter(PropertyInfo pi)
+    [UnconditionalSuppressMessage("AOT", "IL3050", Justification = "仅 JIT 环境调用，NativeAOT/裁剪下由 RuntimeFeature.IsDynamicCodeSupported 分流到反射实现")]
+    private static Action<Object, Object?> BuildExpressionSetter(PropertyInfo pi)
     {
         var instance = Expression.Parameter(typeof(Object), "instance");
         var value = Expression.Parameter(typeof(Object), "value");
@@ -856,6 +875,22 @@ public class MySqlDataReader : DbDataReader
         return Expression.Lambda<Action<Object, Object?>>(
             Expression.IfThen(Expression.NotEqual(value, Expression.Constant(null)), assign),
             instance, value).Compile();
+    }
+
+    /// <summary>用反射赋值，AOT/裁剪下不依赖动态代码生成</summary>
+    /// <param name="pi">属性信息</param>
+    /// <returns>反射 setter 委托</returns>
+    private static Action<Object, Object?> BuildReflectionSetter(PropertyInfo pi)
+    {
+        var type = pi.PropertyType;
+        return (instance, value) =>
+        {
+            // null 值（非 DBNull 的 null）跳过赋值，保持属性默认值，与 ChangeType(null) 返回默认值的语义等价
+            if (value == null) return;
+
+            var converted = type.IsInstanceOfType(value) ? value : Convert.ChangeType(value, type);
+            pi.SetValue(instance, converted);
+        };
     }
     #endregion
 

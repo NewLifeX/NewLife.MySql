@@ -1133,6 +1133,12 @@ internal class SchemaProvider(MySqlConnection connection)
         return reader.GetString(index);
     }
 
+    /// <remarks>
+    /// 列类型来自 <see cref="DbDataReader.GetFieldType(Int32)"/>，即驱动内置返回类型（String/Int64/DateTime 等），
+    /// 其成员由 BCL 保证存在；该入口不消费调用方自定义类型，因此裁剪分析器对 <see cref="SchemaCollection.AddColumn(String, Type)"/> 的保留要求在此恒定满足。
+    /// </remarks>
+    [UnconditionalSuppressMessage("Trimming", "IL2072",
+        Justification = "GetFieldType 只返回驱动内置 BCL 类型（DataType 映射表），不会返回用户自定义类型；其成员由运行时保证可用")]
     protected SchemaCollection QueryCollection(String name, String sql)
     {
         var collection = new SchemaCollection(name);
