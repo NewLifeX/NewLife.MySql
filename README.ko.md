@@ -134,7 +134,7 @@
 ### 🌐 폭넓은 호환성
 
 - **프레임워크**: `net45` / `net461` / `netstandard2.0` / `netstandard2.1` / `net6.0` / `net8.0` / `net10.0` / `net11.0`
-- **NativeAOT**: `net8.0+`는 트리밍과 NativeAOT를 지원합니다(`IsAotCompatible`, `AotSmoke` 스모크 테스트와 회귀 방지를 위한 CI 주류 RID 매트릭스 포함; 필수는 win-x64 / linux-x64 / linux-arm64, LoongArch linux-la64는 QEMU 에뮬레이션으로 포함(관찰 기간: 실행되지만 실패해도 차단하지 않음)), [AOT 호환성 평가](Doc/AOT兼容性评估.md) 참고
+- **NativeAOT**: `net8.0+`는 트리밍과 NativeAOT를 지원합니다(`IsAotCompatible`, `AotSmoke` 스모크 테스트와 회귀 방지를 위한 CI RID + 트림 모드 매트릭스 포함; 필수는 win-x64 / linux-x64 / linux-arm64, partial/full 트림과 LoongArch linux-la64는 관찰 기간), [AOT 호환성 평가](Doc/AOT兼容性评估.md) 참고
 - **MySQL**: 5.5 ~ 9.0+, `mysql_native_password` + `caching_sha2_password`
 - **호환 데이터베이스**: OceanBase, TiDB, Doris(자동 감지), Aurora / CloudSQL(클라우드 데이터베이스), MariaDB(기본 지원)
 - **조건부 컴파일**: 프레임워크별 최적 구현을 자동 선택
@@ -665,7 +665,7 @@ Console.WriteLine($"Database type: {conn2.DatabaseType}");  // TiDB
 
 ## NativeAOT 배포
 
-`net8.0+` 대상 프레임워크에서 드라이버는 실제 NativeAOT 게시 검증을 통과했습니다(로컬 측정과 win-x64, linux-x64 CI, 27개 스모크 시나리오 전부 통과, ILC 경고 0건). 네이티브 바이너리를 게시할 때 **호출 측 수정이 필요 없으며**, CI는 주류 RID 매트릭스(win-x64 / linux-x64 / linux-arm64 / win-arm64 / osx-x64 / osx-arm64 / musl, 그리고 관찰 기간 중 차단하지 않는 LoongArch linux-la64 QEMU 에뮬레이션 스모크 테스트)로 회귀를 지속적으로 감시합니다:
+`net8.0+` 대상 프레임워크에서 드라이버는 실제 NativeAOT 게시 검증을 통과했습니다(로컬 측정과 win-x64, linux-x64 CI, 27개 스모크 시나리오 전부 통과, ILC 경고 0건, 엔티티 매핑 경로는 `IsDynamicCodeSupported=False`에서 실행). 네이티브 바이너리를 게시할 때 **호출 측 수정이 필요 없으며**, CI는 RID 매트릭스(win-x64 / linux-x64 / linux-arm64 / win-arm64 / osx-x64 / osx-arm64 / musl, 그리고 LoongArch linux-la64 QEMU 에뮬레이션 스모크 테스트)와 트림 모드(`TrimMode=partial` 및 `full`; 뒤의 두 그룹은 관찰 기간)로 회귀를 지속적으로 감시합니다:
 
 ```xml
 <PropertyGroup>
@@ -681,7 +681,9 @@ dotnet publish -c Release -r linux-x64
 |------|------|
 | 범위 | `net8.0+`; `net6.0`은 실험적 스위치가 필요하며 그 이전 프레임워크는 지원하지 않음 |
 | 검증된 기능 | 연결/인증(핸드셰이크 연결 속성 포함), 동기 및 비동기 쿼리, 서버 측 준비, 배치(딕셔너리/배열/값 배열/파이프라인), 트랜잭션, 저장 프로시저, Schema 메타데이터, DbDataSource, DataAdapter, MySqlBulkCopy, 압축 프로토콜, binlog 구독, 추적 |
-| 참고 | `MySqlDataAdapter`의 Fill/FillSchema/Update 계열에는 `RequiresUnreferencedCode` 주석이 있으며, 트리밍된 애플리케이션은 System.Data 의미론에 따라 호출 지점에서 보존 책임을 선언해야 함 |
+| 참고 | `MySqlDataAdapter`의 Fill/FillSchema/Update 계열에는 `RequiresUnreferencedCode` 주석이 있으며(`DbDataAdapter`와 동일), 트리밍된 애플리케이션은 System.Data 의미론에 따라 호출 지점에서 보존 책임을 선언해야 함. 엔티티 매핑(`ReadModelsAsync<T>`)은 런타임에 분기하며, JIT에서는 `Expression.Compile`, NativeAOT/트리밍 빌드에서는 리플렉션을 사용하고 두 경로 모두 인터프리터가 필요 없음 |
+| 트림 모드 | full 트림 NativeAOT 외에도 .NET 8 기본 `TrimMode=partial`과 `PublishTrimmed=true` 조합이 검증됨(IL 경고 없음, 스모크 통과); CI의 `native-smoke-trim` 작업 참고 |
+| 모바일 | iOS는 AOT를 강제하고 Android 스토어 게시는 기본적으로 트리밍함; `MobileSmoke` 샘플에 `-p:MobileSmokeLinkMode=SdkOnly`를 붙이면 실제 링커 트리밍을 검증할 수 있음 |
 | 상세 평가 | [AOT 호환성 평가](Doc/AOT兼容性评估.md) |
 
 ---

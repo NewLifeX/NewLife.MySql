@@ -136,7 +136,7 @@
 ### 🌐 広範な互換性
 
 - **フレームワーク**：`net45` / `net461` / `netstandard2.0` / `netstandard2.1` / `net6.0` / `net8.0` / `net10.0` / `net11.0`
-- **NativeAOT**：`net8.0+` でトリミングと NativeAOT をサポート（`IsAotCompatible`、`AotSmoke` スモークテストと主要 RID マトリクスの CI による回帰保護あり。必須は win-x64 / linux-x64 / linux-arm64。LoongArch linux-la64 は QEMU エミュレーションでカバー（観察期間：実行されるが失敗してもブロックしない））。詳細は [AOT 互換性評価](Doc/AOT兼容性评估.md) を参照
+- **NativeAOT**：`net8.0+` でトリミングと NativeAOT をサポート（`IsAotCompatible`、`AotSmoke` スモークテストと CI の RID + トリムモードマトリクスによる回帰保護あり。必須は win-x64 / linux-x64 / linux-arm64。partial/full トリムと LoongArch linux-la64 は観察期間中）。詳細は [AOT 互換性評価](Doc/AOT兼容性评估.md) を参照
 - **MySQL**：5.5 〜 9.0+、`mysql_native_password` + `caching_sha2_password`
 - **互換データベース**：OceanBase、TiDB、Doris（自動検出）、Aurora / CloudSQL（クラウドデータベース）、MariaDB（基本機能）
 - **条件付きコンパイル**：フレームワークごとに最適な実装を自動選択
@@ -667,7 +667,7 @@ Console.WriteLine($"Database type: {conn2.DatabaseType}");  // TiDB
 
 ## NativeAOT デプロイ
 
-`net8.0+` の対象フレームワークでは、ドライバーは実際の NativeAOT 公開検証を通過しています（ローカル実測および win-x64 / linux-x64 の CI。27 のスモークシナリオすべてが ILC 警告 0 で成功）。ネイティブバイナリの公開に**呼び出し側のパッチは不要**です。CI は主要 RID マトリクス（win-x64 / linux-x64 / linux-arm64 / win-arm64 / osx-x64 / osx-arm64 / musl、および観察期間中の LoongArch linux-la64 向け QEMU エミュレーションスモークテスト。後者はブロックしない）で回帰を継続的に防いでいます：
+`net8.0+` の対象フレームワークでは、ドライバーは実際の NativeAOT 公開検証を通過しています（ローカル実測および win-x64 / linux-x64 の CI。27 のスモークシナリオすべてが ILC 警告 0 で成功、エンティティマッピング経路は `IsDynamicCodeSupported=False` で動作）。ネイティブバイナリの公開に**呼び出し側のパッチは不要**です。CI は RID マトリクス（win-x64 / linux-x64 / linux-arm64 / win-arm64 / osx-x64 / osx-arm64 / musl、および LoongArch linux-la64 向け QEMU エミュレーションスモークテスト）、さらにトリムモード（`TrimMode=partial` と `full`、後者 2 群は観察期間中）で回帰を継続的に防いでいます：
 
 ```xml
 <PropertyGroup>
@@ -683,7 +683,9 @@ dotnet publish -c Release -r linux-x64
 |------|------|
 | 適用範囲 | `net8.0+`。`net6.0` は実験的スイッチが必要で、それ以前のフレームワークは非対応 |
 | 検証済み機能 | 接続/認証（ハンドシェイクの接続属性を含む）、同期・非同期クエリ、サーバー側プリペア、バッチ（辞書/配列/値配列/パイプライン）、トランザクション、ストアドプロシージャ、Schema メタデータ、DbDataSource、DataAdapter、MySqlBulkCopy、圧縮プロトコル、binlog 購読、トレーシング |
-| 注意事項 | `MySqlDataAdapter` の Fill/FillSchema/Update 系には `RequiresUnreferencedCode` 注釈が付与されます。トリミングされたアプリケーションは System.Data のセマンティクスに従い、呼び出し側で保持の責任を宣言してください |
+| 注意事項 | `MySqlDataAdapter` の Fill/FillSchema/Update 系には `RequiresUnreferencedCode` 注釈が付与されます（`DbDataAdapter` と同様）。トリミングされたアプリケーションは System.Data のセマンティクスに従い、呼び出し側で保持の責任を宣言してください。エンティティマッピング（`ReadModelsAsync<T>`）は実行時に分岐します。JIT では `Expression.Compile`、NativeAOT/トリミングビルドではリフレクションを使用し、どちらの経路もインタープリターを必要としません |
+| トリムモード | full トリムの NativeAOT に加え、`PublishTrimmed=true` と .NET 8 既定の `TrimMode=partial` の組み合わせも検証済み（IL 警告なし、スモークテスト通過）。CI の `native-smoke-trim` ジョブを参照 |
+| モバイル | iOS は AOT が必須で、Android のストア公開では既定でトリムされます。`MobileSmoke` サンプルは `-p:MobileSmokeLinkMode=SdkOnly` を付けて実行すると、実際のリンカートリムを検証できます |
 | 詳細評価 | [AOT 互換性評価](Doc/AOT兼容性评估.md) |
 
 ---

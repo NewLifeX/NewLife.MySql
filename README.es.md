@@ -134,7 +134,7 @@ Solo depende de `NewLife.Core` (también del equipo NewLife), con licencia MIT y
 ### 🌐 Amplia compatibilidad
 
 - **Frameworks**: `net45` / `net461` / `netstandard2.0` / `netstandard2.1` / `net6.0` / `net8.0` / `net10.0` / `net11.0`
-- **NativeAOT**: `net8.0+` admite recorte de código y NativeAOT (`IsAotCompatible`, con una prueba de humo `AotSmoke` y una matriz de RID principales en CI para proteger contra regresiones; win-x64 / linux-x64 / linux-arm64 obligatorios; linux-la64 de LoongArch está cubierto por emulación QEMU (periodo de observación: se ejecuta y los fallos no bloquean)), consulta la [Evaluación de compatibilidad AOT](Doc/AOT兼容性评估.md)
+- **NativeAOT**: `net8.0+` admite recorte de código y NativeAOT (`IsAotCompatible`, con una prueba de humo `AotSmoke` y una matriz de CI de RID + modos de recorte para proteger contra regresiones; win-x64 / linux-x64 / linux-arm64 obligatorios; el recorte partial/full y LoongArch linux-la64 están en periodo de observación), consulta la [Evaluación de compatibilidad AOT](Doc/AOT兼容性评估.md)
 - **MySQL**: 5.5 ~ 9.0+, `mysql_native_password` + `caching_sha2_password`
 - **Bases de datos compatibles**: OceanBase, TiDB, Doris (detección automática), Aurora / CloudSQL (bases de datos en la nube), MariaDB (básico)
 - **Compilación condicional**: selecciona automáticamente la implementación óptima para cada framework
@@ -665,7 +665,7 @@ El SQL básico, las transacciones, las consultas parametrizadas y las operacione
 
 ## Despliegue con NativeAOT
 
-Con los frameworks de destino `net8.0+`, el driver ha superado la validación real de publicación NativeAOT (mediciones locales y CI en win-x64 y linux-x64; los 27 escenarios de humo pasaron con 0 advertencias de ILC). Publicar binarios nativos **no requiere parches en el lado del llamador**; la CI protege contra regresiones de forma continua en una matriz de RID principales (win-x64 / linux-x64 / linux-arm64 / win-arm64 / osx-x64 / osx-arm64 / musl, además de una prueba de humo emulada con QEMU para LoongArch linux-la64 durante el periodo de observación, que no bloquea):
+Con los frameworks de destino `net8.0+`, el driver ha superado la validación real de publicación NativeAOT (mediciones locales y CI en win-x64 y linux-x64; los 27 escenarios de humo pasaron con 0 advertencias de ILC y la ruta de mapeo de entidades se ejecuta con `IsDynamicCodeSupported=False`). Publicar binarios nativos **no requiere parches en el lado del llamador**; la CI protege contra regresiones de forma continua en una matriz de RID (win-x64 / linux-x64 / linux-arm64 / win-arm64 / osx-x64 / osx-arm64 / musl, además de una prueba de humo emulada con QEMU para LoongArch linux-la64) y en los modos de recorte (`TrimMode=partial` y `full`; periodo de observación para los dos últimos grupos):
 
 ```xml
 <PropertyGroup>
@@ -681,7 +681,9 @@ dotnet publish -c Release -r linux-x64
 |------|------|
 | Ámbito | `net8.0+`; `net6.0` requiere un interruptor experimental y los frameworks anteriores no son compatibles |
 | Capacidades verificadas | Conexión/autenticación (incluidos los atributos de conexión del handshake), consultas sincrónicas y asíncronas, preparación en el servidor, lotes (diccionario/array/array de valores/pipeline), transacciones, procedimientos almacenados, metadatos de esquema, DbDataSource, DataAdapter, MySqlBulkCopy, protocolo de compresión, suscripción binlog, trazado |
-| Notas | La familia Fill/FillSchema/Update de `MySqlDataAdapter` lleva anotaciones `RequiresUnreferencedCode`; las aplicaciones recortadas declaran la responsabilidad de preservación en el punto de llamada según la semántica de System.Data |
+| Notas | La familia Fill/FillSchema/Update de `MySqlDataAdapter` lleva anotaciones `RequiresUnreferencedCode` (igual que `DbDataAdapter`); las aplicaciones recortadas declaran la responsabilidad de preservación en el punto de llamada según la semántica de System.Data. El mapeo de entidades (`ReadModelsAsync<T>`) se bifurca en tiempo de ejecución: `Expression.Compile` en JIT, reflexión en compilaciones NativeAOT/recortadas; ninguna de las dos rutas necesita el intérprete |
+| Modos de recorte | Además de NativeAOT con recorte completo, está verificado `PublishTrimmed=true` con el `TrimMode=partial` predeterminado de .NET 8 (sin advertencias de IL, la prueba de humo pasa); consulta el job `native-smoke-trim` de la CI |
+| Móvil | iOS exige AOT y las publicaciones en la tienda de Android se recortan por defecto; el ejemplo `MobileSmoke` puede ejecutarse con `-p:MobileSmokeLinkMode=SdkOnly` para ejercitar el recorte real del enlazador |
 | Evaluación detallada | [Evaluación de compatibilidad AOT](Doc/AOT兼容性评估.md) |
 
 ---

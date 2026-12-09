@@ -136,7 +136,7 @@
 ### 🌐 廣泛相容
 
 - **框架**：`net45` / `net461` / `netstandard2.0` / `netstandard2.1` / `net6.0` / `net8.0` / `net10.0` / `net11.0`
-- **NativeAOT**：`net8.0+` 支援裁剪與 NativeAOT（`IsAotCompatible`，含 `AotSmoke` 煙霧測試與 CI 主流 RID 矩陣防回歸；必選 win-x64 / linux-x64 / linux-arm64；龍芯 linux-la64 以 QEMU 模擬覆蓋（觀察期：可執行、失敗不阻斷）），見 [AOT相容性評估](Doc/AOT兼容性评估.md)
+- **NativeAOT**：`net8.0+` 支援裁剪與 NativeAOT（`IsAotCompatible`，含 `AotSmoke` 煙霧測試與 CI 的 RID + 裁剪模式矩陣防回歸；必選 win-x64 / linux-x64 / linux-arm64；partial/full 裁剪與龍芯 linux-la64 處於觀察期），見 [AOT相容性評估](Doc/AOT兼容性评估.md)
 - **MySQL**：5.5 ~ 9.0+，`mysql_native_password` + `caching_sha2_password`
 - **相容資料庫**：OceanBase、TiDB、Doris（自動偵測）、Aurora / CloudSQL（雲端資料庫）、MariaDB（基礎）
 - **條件式編譯**：針對不同框架自動選擇最佳實作
@@ -667,7 +667,7 @@ Console.WriteLine($"Database type: {conn2.DatabaseType}");  // TiDB
 
 ## NativeAOT 部署
 
-驅動在 `net8.0+` 目標框架下已通過 NativeAOT 實際發行驗證（win-x64 與 linux-x64 本機實測及 CI，27 個場景煙霧測試全數通過、ILC 0 警告），發行原生程式**無需任何呼叫端修補**；CI 依主流 RID 矩陣持續防回歸（win-x64 / linux-x64 / linux-arm64 / win-arm64 / osx-x64 / osx-arm64 / musl，以及龍芯 linux-la64 的 QEMU 模擬煙霧測試，觀察期非阻斷）：
+驅動在 `net8.0+` 目標框架下已通過 NativeAOT 實際發行驗證（win-x64 與 linux-x64 本機實測及 CI，27 個場景煙霧測試全數通過、ILC 0 警告，實體對應路徑在 `IsDynamicCodeSupported=False` 下執行），發行原生程式**無需任何呼叫端修補**；CI 依 RID 矩陣持續防回歸（win-x64 / linux-x64 / linux-arm64 / win-arm64 / osx-x64 / osx-arm64 / musl，以及龍芯 linux-la64 的 QEMU 模擬煙霧測試），並依裁剪模式（`TrimMode=partial` 與 `full`；後兩組處於觀察期）持續防回歸：
 
 ```xml
 <PropertyGroup>
@@ -683,7 +683,9 @@ dotnet publish -c Release -r linux-x64
 |------|------|
 | 生效範圍 | `net8.0+`；`net6.0` 需實驗開關，更早框架不支援 |
 | 已驗證能力 | 連線/驗證（含握手連線屬性）、同步與非同步查詢、伺服器端預備語句、批次（字典/陣列/值陣列/管線化）、交易、預存程序、Schema 中繼資料、DbDataSource、DataAdapter、MySqlBulkCopy、壓縮通訊協定、Binlog 訂閱、鏈路追蹤 |
-| 注意事項 | `MySqlDataAdapter` 的 Fill/FillSchema/Update 系列帶有 `RequiresUnreferencedCode` 標註，裁剪應用依 System.Data 語意在呼叫端宣告保留責任 |
+| 注意事項 | `MySqlDataAdapter` 的 Fill/FillSchema/Update 系列帶有 `RequiresUnreferencedCode` 標註（與 `DbDataAdapter` 一致），裁剪應用依 System.Data 語意在呼叫端宣告保留責任。實體對應（`ReadModelsAsync<T>`）執行時分支：JIT 使用 `Expression.Compile`，NativeAOT/裁剪建置使用反射——兩條路徑都不需要解譯器 |
+| 裁剪模式 | 除 full 裁剪的 NativeAOT 外，`PublishTrimmed=true` 搭配 .NET 8 預設的 `TrimMode=partial` 亦已驗證（無 IL 告警、煙霧測試通過）；見 CI 的 `native-smoke-trim` 作業 |
+| 行動裝置 | iOS 強制 AOT，Android 商店發行預設裁剪；`MobileSmoke` 範例加上 `-p:MobileSmokeLinkMode=SdkOnly` 可執行真實連結器裁剪 |
 | 詳細評估 | [AOT 相容性評估](Doc/AOT兼容性评估.md) |
 
 ---

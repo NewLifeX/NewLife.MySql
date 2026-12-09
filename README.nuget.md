@@ -136,7 +136,7 @@ Depends only on `NewLife.Core` (also from the NewLife team) under the MIT licens
 ### 🌐 Broad Compatibility
 
 - **Frameworks**: `net45` / `net461` / `netstandard2.0` / `netstandard2.1` / `net6.0` / `net8.0` / `net10.0` / `net11.0`
-- **NativeAOT**: `net8.0+` supports trimming and NativeAOT (`IsAotCompatible`, with an `AotSmoke` smoke test and a CI mainstream-RID matrix for regression protection; required win-x64 / linux-x64 / linux-arm64; LoongArch linux-la64 is covered by QEMU emulation (observation period: it runs, and failures do not block)), see [AOT Compatibility Assessment](https://github.com/NewLifeX/NewLife.MySql/blob/master/Doc/AOT兼容性评估.md)
+- **NativeAOT**: `net8.0+` supports trimming and NativeAOT (`IsAotCompatible`, with an `AotSmoke` smoke test and a CI RID + trim-mode matrix for regression protection; required win-x64 / linux-x64 / linux-arm64; partial/full trim and LoongArch linux-la64 are covered during an observation period), see [AOT Compatibility Assessment](https://github.com/NewLifeX/NewLife.MySql/blob/master/Doc/AOT兼容性评估.md)
 - **MySQL**: 5.5 ~ 9.0+, `mysql_native_password` + `caching_sha2_password`
 - **Compatible databases**: OceanBase, TiDB, Doris (auto-detect), Aurora / CloudSQL (cloud databases), MariaDB (basic)
 - **Conditional compilation**: automatically selects the optimal implementation per framework
@@ -667,7 +667,7 @@ Basic SQL, transactions, parameterized queries, and batch operations are all com
 
 ## NativeAOT Deployment
 
-With the `net8.0+` target frameworks, the driver has passed real NativeAOT publish validation (local measurements and CI on win-x64 and linux-x64; all 27 smoke scenarios passed with 0 ILC warnings). Publishing native binaries requires **no caller-side patches**; CI continuously guards against regressions across a mainstream-RID matrix (win-x64 / linux-x64 / linux-arm64 / win-arm64 / osx-x64 / osx-arm64 / musl, plus a QEMU-emulated smoke test for LoongArch linux-la64 during the observation period, which is non-blocking):
+With the `net8.0+` target frameworks, the driver has passed real NativeAOT publish validation (local measurements and CI on win-x64 and linux-x64; all 27 smoke scenarios passed with 0 ILC warnings and the entity mapping path runs with `IsDynamicCodeSupported=False`). Publishing native binaries requires **no caller-side patches**; CI continuously guards against regressions across a RID matrix (win-x64 / linux-x64 / linux-arm64 / win-arm64 / osx-x64 / osx-arm64 / musl, plus a QEMU-emulated smoke test for LoongArch linux-la64) and across trim modes (`TrimMode=partial` and `full`; observation period for the latter two groups):
 
 ```xml
 <PropertyGroup>
@@ -683,7 +683,9 @@ dotnet publish -c Release -r linux-x64
 |------|------|
 | Scope | `net8.0+`; `net6.0` requires an experimental switch, and earlier frameworks are not supported |
 | Verified capabilities | Connection/authentication (including handshake connection attributes), sync and async queries, server-side prepare, batch (dictionary/array/value-array/pipelined), transactions, stored procedures, Schema metadata, DbDataSource, DataAdapter, MySqlBulkCopy, compression protocol, binlog subscription, tracing |
-| Notes | The `MySqlDataAdapter` Fill/FillSchema/Update family carries `RequiresUnreferencedCode` annotations; trimmed applications declare the preservation responsibility at the call site per System.Data semantics |
+| Notes | The `MySqlDataAdapter` Fill/FillSchema/Update family carries `RequiresUnreferencedCode` annotations (matching `DbDataAdapter`); trimmed applications declare the preservation responsibility at the call site per System.Data semantics. Entity mapping (`ReadModelsAsync<T>`) branches at runtime: `Expression.Compile` on JIT, reflection on NativeAOT/trimmed builds — neither path needs the interpreter |
+| Trimming modes | Apart from full-trim NativeAOT, `PublishTrimmed=true` with the .NET 8 default `TrimMode=partial` is verified (no IL warnings, smoke passes); see the `native-smoke-trim` CI job |
+| Mobile | iOS enforces AOT and Android store publishing trims by default; the `MobileSmoke` sample can be run with `-p:MobileSmokeLinkMode=SdkOnly` to exercise real linker trimming |
 | Detailed assessment | [AOT Compatibility Assessment](https://github.com/NewLifeX/NewLife.MySql/blob/master/Doc/AOT兼容性评估.md) |
 
 ---

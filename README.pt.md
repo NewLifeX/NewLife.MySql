@@ -134,7 +134,7 @@ Depende apenas de `NewLife.Core` (também da equipe NewLife), com licença MIT e
 ### 🌐 Ampla compatibilidade
 
 - **Frameworks**: `net45` / `net461` / `netstandard2.0` / `netstandard2.1` / `net6.0` / `net8.0` / `net10.0` / `net11.0`
-- **NativeAOT**: `net8.0+` suporta trimming e NativeAOT (`IsAotCompatible`, com um teste de fumaça `AotSmoke` e uma matriz de RIDs mainstream no CI para proteção contra regressões; obrigatórios win-x64 / linux-x64 / linux-arm64; LoongArch linux-la64 é coberto por emulação QEMU (período de observação: ele executa, e falhas não bloqueiam)), consulte [Avaliação de Compatibilidade AOT](Doc/AOT兼容性评估.md)
+- **NativeAOT**: `net8.0+` suporta trimming e NativeAOT (`IsAotCompatible`, com um teste de fumaça `AotSmoke` e uma matriz de CI de RIDs + modos de trimming para proteção contra regressões; obrigatórios win-x64 / linux-x64 / linux-arm64; trimming partial/full e LoongArch linux-la64 estão em período de observação), consulte [Avaliação de Compatibilidade AOT](Doc/AOT兼容性评估.md)
 - **MySQL**: 5.5 ~ 9.0+, `mysql_native_password` + `caching_sha2_password`
 - **Bancos compatíveis**: OceanBase, TiDB, Doris (detecção automática), Aurora / CloudSQL (bancos em nuvem), MariaDB (básico)
 - **Compilação condicional**: seleciona automaticamente a implementação ideal para cada framework
@@ -665,7 +665,7 @@ SQL básico, transações, consultas parametrizadas e operações em lote são t
 
 ## Implantação NativeAOT
 
-Com os frameworks alvo `net8.0+`, o driver passou por validação real de publicação NativeAOT (medições locais e CI em win-x64 e linux-x64; todos os 27 cenários de fumaça passaram com 0 avisos do ILC). Publicar binários nativos **não exige nenhum patch no lado do chamador**; o CI protege continuamente contra regressões em uma matriz de RIDs mainstream (win-x64 / linux-x64 / linux-arm64 / win-arm64 / osx-x64 / osx-arm64 / musl, além de um teste de fumaça em emulação QEMU para LoongArch linux-la64 durante o período de observação, que não bloqueia):
+Com os frameworks alvo `net8.0+`, o driver passou por validação real de publicação NativeAOT (medições locais e CI em win-x64 e linux-x64; todos os 27 cenários de fumaça passaram com 0 avisos do ILC, e o caminho de mapeamento de entidades é executado com `IsDynamicCodeSupported=False`). Publicar binários nativos **não exige nenhum patch no lado do chamador**; o CI protege continuamente contra regressões em uma matriz de RIDs (win-x64 / linux-x64 / linux-arm64 / win-arm64 / osx-x64 / osx-arm64 / musl, além de um teste de fumaça em emulação QEMU para LoongArch linux-la64) e nos modos de trimming (`TrimMode=partial` e `full`; período de observação para os dois últimos grupos):
 
 ```xml
 <PropertyGroup>
@@ -681,7 +681,9 @@ dotnet publish -c Release -r linux-x64
 |------|------|
 | Escopo | `net8.0+`; `net6.0` requer uma chave experimental, e frameworks anteriores não são suportados |
 | Capacidades verificadas | Conexão/autenticação (incluindo os atributos de conexão do handshake), consultas síncronas e assíncronas, prepare no servidor, lote (dicionário/array/array de valores/pipeline), transações, procedures armazenadas, metadados de Schema, DbDataSource, DataAdapter, MySqlBulkCopy, protocolo de compressão, assinatura de binlog, rastreamento |
-| Observações | A família Fill/FillSchema/Update do `MySqlDataAdapter` carrega anotações `RequiresUnreferencedCode`; aplicações com trimming declaram a responsabilidade de preservação no ponto de chamada, conforme a semântica do System.Data |
+| Observações | A família Fill/FillSchema/Update do `MySqlDataAdapter` carrega anotações `RequiresUnreferencedCode` (igual ao `DbDataAdapter`); aplicações com trimming declaram a responsabilidade de preservação no ponto de chamada, conforme a semântica do System.Data. O mapeamento de entidades (`ReadModelsAsync<T>`) ramifica em tempo de execução: `Expression.Compile` no JIT, reflexão em builds NativeAOT/com trimming — nenhum dos dois caminhos precisa do interpretador |
+| Modos de trimming | Além do NativeAOT com trimming completo, `PublishTrimmed=true` com o `TrimMode=partial` padrão do .NET 8 é verificado (sem avisos de IL, teste de fumaça aprovado); consulte o job `native-smoke-trim` do CI |
+| Móvel | iOS exige AOT e as publicações na loja Android usam trimming por padrão; o exemplo `MobileSmoke` pode ser executado com `-p:MobileSmokeLinkMode=SdkOnly` para exercitar o trimming real do linker |
 | Avaliação detalhada | [Avaliação de Compatibilidade AOT](Doc/AOT兼容性评估.md) |
 
 ---

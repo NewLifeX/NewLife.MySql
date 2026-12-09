@@ -134,7 +134,7 @@
 ### 🌐 توافق واسع
 
 - **أطر العمل**: `net45` / `net461` / `netstandard2.0` / `netstandard2.1` / `net6.0` / `net8.0` / `net10.0` / `net11.0`
-- **NativeAOT**: يدعم `net8.0+` التشذيب وNativeAOT (خاصية `IsAotCompatible`، مع اختبار دخان `AotSmoke` ومصفوفة RID رئيسية في CI لحماية الانحدار؛ والمطلوب win-x64 / linux-x64 / linux-arm64؛ ويُغطّى LoongArch linux-la64 عبر محاكاة QEMU (فترة رصد: يعمل، ولا تُعطّل الأعطال البناء))، راجع [تقييم توافق AOT](Doc/AOT兼容性评估.md)
+- **NativeAOT**: يجري `net8.0+` التشذيب وNativeAOT (خاصية `IsAotCompatible`، مع اختبار دخان `AotSmoke` ومصفوفة RID + أوضاع التشذيب في CI لحماية الانحدار؛ والمطلوب win-x64 / linux-x64 / linux-arm64؛ والتشذيب partial/full وLoongArch linux-la64 ضمن فترة الرصد)، راجع [تقييم توافق AOT](Doc/AOT兼容性评估.md)
 - **MySQL**: 5.5 ~ 9.0+، `mysql_native_password` + `caching_sha2_password`
 - **قواعد بيانات متوافقة**: OceanBase وTiDB وDoris (كشف تلقائي)، وAurora / CloudSQL (قواعد سحابية)، وMariaDB (دعم أساسي)
 - **الترجمة الشرطية**: اختيار التطبيق الأمثل تلقائيًا لكل إطار عمل
@@ -665,7 +665,7 @@ Console.WriteLine($"Database type: {conn2.DatabaseType}");  // TiDB
 
 ## النشر بـNativeAOT
 
-مع أطر العمل الهدف `net8.0+`، اجتاز برنامج التشغيل تحقّقًا حقيقيًا من نشر NativeAOT (قياسات محلية وCI على win-x64 وlinux-x64؛ ونجحت جميع سيناريوهات الدخان الـ27 دون أي تحذير من ILC). ولا يتطلب نشر الثنائيات الأصلية **أي تعديلات من جانب المستدعي**؛ ويحرس CI باستمرار ضد الانحدار عبر مصفوفة RID رئيسية (win-x64 / linux-x64 / linux-arm64 / win-arm64 / osx-x64 / osx-arm64 / musl، إضافةً إلى اختبار دخان محاكى بـQEMU لـLoongArch linux-la64 خلال فترة الرصد، وهو غير معطّل):
+مع أطر العمل الهدف `net8.0+`، اجتاز برنامج التشغيل تحقّقًا حقيقيًا من نشر NativeAOT (قياسات محلية وCI على win-x64 وlinux-x64؛ ونجحت جميع سيناريوهات الدخان الـ27 دون أي تحذير من ILC، ويعمل مسار تعيين الكيانات مع `IsDynamicCodeSupported=False`). ولا يتطلب نشر الثنائيات الأصلية **أي تعديلات من جانب المستدعي**؛ ويحرس CI باستمرار ضد الانحدار عبر مصفوفة RID (win-x64 / linux-x64 / linux-arm64 / win-arm64 / osx-x64 / osx-arm64 / musl، إضافةً إلى اختبار دخان محاكى بـQEMU لـLoongArch linux-la64)، وعبر أوضاع التشذيب (`TrimMode=partial` و`full`؛ والمجموعتان الأخيرتان في فترة الرصد):
 
 ```xml
 <PropertyGroup>
@@ -681,7 +681,9 @@ dotnet publish -c Release -r linux-x64
 |------|------|
 | النطاق | `net8.0+`؛ ويتطلب `net6.0` مفتاحًا تجريبيًا، ولا تُدعم الأطر الأقدم |
 | القدرات المتحقَّقة | الاتصال/المصادقة (بما فيها سمات اتصال المصافحة)، والاستعلامات المتزامنة وغير المتزامنة، والتحضير من جانب الخادم، والدفعات (قاموس/مصفوفة/مصفوفة قيم/مُتدفّق)، والمعاملات، والإجراءات المخزّنة، وبيانات المخطط، وDbDataSource، وDataAdapter، وMySqlBulkCopy، وبروتوكول الضغط، والاشتراك في binlog، والتتبّع |
-| ملاحظات | تحمل عائلة `MySqlDataAdapter` الخاصة بـFill/FillSchema/Update سمات `RequiresUnreferencedCode`؛ وتعلن التطبيقات المُشذّبة مسؤولية الحفظ في موقع الاستدعاء وفق دلالات System.Data |
+| ملاحظات | تحمل عائلة `MySqlDataAdapter` الخاصة بـFill/FillSchema/Update سمات `RequiresUnreferencedCode` (بما يطابق `DbDataAdapter`)؛ وتعلن التطبيقات المُشذّبة مسؤولية الحفظ في موقع الاستدعاء وفق دلالات System.Data. تعيين الكيانات (`ReadModelsAsync<T>`) يتفرّع وقت التشغيل: `Expression.Compile` على JIT، والانعكاس في بناءات NativeAOT/المشذّبة — ولا يحتاج أي مسار إلى المفسّر |
+| أوضاع التشذيب | إلى جانب NativeAOT بالتشذيب الكامل، تم التحقق من `PublishTrimmed=true` مع `TrimMode=partial` الافتراضي في .NET 8 (دون تحذيرات IL، والاختبار يُنجح)؛ راجع مهمة `native-smoke-trim` في CI |
+| الأجهزة المحمولة | يفرض iOS وضع AOT، ويشذّب نشر متجر Android افتراضيًا؛ ويمكن تشغيل نموذج `MobileSmoke` مع `-p:MobileSmokeLinkMode=SdkOnly` لاختبار تشذيب الرابط الفعلي |
 | التقييم التفصيلي | [تقييم توافق AOT](Doc/AOT兼容性评估.md) |
 
 ---
