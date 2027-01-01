@@ -73,7 +73,7 @@ function Get-ReadmeShape([String]$text) {
 
 $base = Get-ReadmeShape ([IO.File]::ReadAllText($basePath))
 $errors = 0
-$placeholder = '(?i)(translation may lag|可能滞后|可能落後|待翻译|待翻譯|translation pending|\bTBD\b|\bTODO\b)'
+$placeholder = '(?i:translation may lag|可能滞后|可能落後|待翻译|待翻譯|translation pending|\bTBD\b)|\bTODO\b'
 
 foreach ($lang in $langs) {
     $path = Join-Path $Root $lang.file
