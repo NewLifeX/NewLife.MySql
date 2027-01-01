@@ -30,7 +30,7 @@
     <RepositoryUrl>https://github.com/NewLifeX/NewLife.MySql</RepositoryUrl>
     <RepositoryType>git</RepositoryType>
     <PackageTags>新生命团队;X组件;NewLife;MySql;MySQL;ADO.NET;国产;EntityFramework;EF6;多语言;i18n;$(AssemblyName)</PackageTags>
-    <PackageReleaseNotes>同步主驱动 v1.7：新增 net11.0 目标并升级到 NewLife.Core 12.1.2026.1201；多语句默认开启后存储过程与 INSERT 后取 LAST_INSERT_ID() 开箱可用；修复连接池会话污染与事务生命周期、适配器事件参数；跟随主驱动完成协议与日志安全加固</PackageReleaseNotes>
+    <PackageReleaseNotes>同步主驱动 v1.7：适配 NewLife.Core 12.2 本地化源生成器，修复 .NET Framework 词表未自动注册；跟随主驱动适配 NativeAOT/裁剪环境的实体映射；随主驱动升级 NewLife.Core 12.2.2027.101；EntityFramework 保持 6.5.2 最新正式版</PackageReleaseNotes>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <PublishRepositoryUrl>true</PublishRepositoryUrl>
     <EmbedUntrackedSources>true</EmbedUntrackedSources>

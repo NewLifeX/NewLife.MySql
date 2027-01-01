@@ -4,6 +4,32 @@
 
 ---
 
+## v1.7.2027.0101（2027-01-01）
+
+### 重构与 AOT 兼容
+- **实体映射去除动态代码依赖**：`ReadModelsAsync<T>` 的属性赋值在 NativeAOT/裁剪环境改用反射与类型转换，JIT 环境保留表达式编译加速；`IsDynamicCodeSupported=False` 下实测通过
+- **Schema 裁剪声明**：列类型流转补充 IL2072 定点抑制与理由，AOT 冒烟新增列类型与取值断言
+
+### Bug 修复
+- **旧目标框架词表注册**：适配 NewLife.Core 12.2 源生成器的静态构造路径，主驱动与 EF6 在 .NET Framework / netstandard 下模块加载时自动注册词表；移除 EF6 工程内重复的 ModuleInitializerAttribute 垫片
+
+### CI 与工具
+- 补齐 zstd 分析器门禁、partial trim 冒烟与移动端裁剪开关
+- 修复 README 完整度门禁因不区分大小写而把西班牙语、葡萄牙语普通词 `todo` 误判为未完成标记的问题
+
+### 文档与协作
+- README AOT 章节同步至 11 个语种；重整生态版图，同步多语言 README 与 NuGet 包说明
+
+### 依赖更新
+- NewLife.Core 升级到 12.2.2027.101
+- Microsoft.SourceLink.GitHub 升级到 11.0.101
+- Microsoft.EntityFrameworkCore.Relational 升级到 10.0.16（net10.0）与 11.0.1（net11.0）；net6.0 6.0.36、net8.0 8.0.34 已核对为最新正式版
+- ZstdSharp.Port 升级到 0.9.1
+- 测试与示例工程：NewLife.XCode 升级到 12.4.2026.1201、NewLife.UnitTest 升级到 1.2.2026.1201、Microsoft.NET.Test.Sdk 升级到 18.13.0、xunit.runner.visualstudio 升级到 4.0.2；Benchmark 的 MySqlConnector 升级到 3.1.1
+- BenchmarkDotNet 0.15.8、MySql.Data 26.10.0、EntityFramework 6.5.2、coverlet.collector 10.1.1、xunit 2.9.3 已核对为最新正式版
+
+---
+
 ## v1.7.2026.1201（2026-12-01）
 
 > 取代 v1.6.2026.1201：该版本的 NewLife.Core 依赖落后于生态当前版本。功能与包内容与 v1.6 一致，仅修正依赖。

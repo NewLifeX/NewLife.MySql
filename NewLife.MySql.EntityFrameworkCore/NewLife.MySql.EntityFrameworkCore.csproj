@@ -34,7 +34,7 @@
     <RepositoryUrl>https://github.com/NewLifeX/NewLife.MySql</RepositoryUrl>
     <RepositoryType>git</RepositoryType>
     <PackageTags>新生命团队;X组件;NewLife;MySql;MySQL;ADO.NET;国产;EntityFrameworkCore;EFCore;多语言;i18n;$(AssemblyName)</PackageTags>
-    <PackageReleaseNotes>同步主驱动 v1.7：新增 net11.0 目标并升级 EF Core 11 依赖与 NewLife.Core 12.1.2026.1201；修复类型映射与库名、表名转义；多语句默认开启后 EnsureCreated 与批量路径保持可用；跟随主驱动完成安全加固</PackageReleaseNotes>
+    <PackageReleaseNotes>同步主驱动 v1.7：实体映射在 NativeAOT/裁剪环境不再依赖 Expression.Compile；Microsoft.EntityFrameworkCore.Relational 升级到 10.0.16（net10.0）与 11.0.1（net11.0）；随主驱动升级 NewLife.Core 12.2.2027.101；net6.0 6.0.36 与 net8.0 8.0.34 保持最新正式版</PackageReleaseNotes>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <PublishRepositoryUrl>true</PublishRepositoryUrl>
     <EmbedUntrackedSources>true</EmbedUntrackedSources>

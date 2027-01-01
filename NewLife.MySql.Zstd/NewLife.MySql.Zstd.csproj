@@ -31,7 +31,7 @@
     <RepositoryUrl>https://github.com/NewLifeX/NewLife.MySql</RepositoryUrl>
     <RepositoryType>git</RepositoryType>
     <PackageTags>MySQL;ADO.NET;compression;zstd;zstandard;NewLife;$(AssemblyName)</PackageTags>
-    <PackageReleaseNotes>首个版本：为主驱动提供 zstd 压缩算法注册（ZstdCompression.Use()），连接串设置 CompressionAlgorithm=zstd 即可启用；基于 ZstdSharp.Port（MIT），主驱动保持零第三方依赖</PackageReleaseNotes>
+    <PackageReleaseNotes>同步主驱动 v1.7：ZstdSharp.Port 升级到 0.9.1；补齐 zstd 分析器门禁与 partial trim 冒烟覆盖；跟随主驱动适配 NativeAOT/裁剪环境的实体映射；随主驱动升级 NewLife.Core 12.2.2027.101</PackageReleaseNotes>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <PublishRepositoryUrl>true</PublishRepositoryUrl>
     <EmbedUntrackedSources>true</EmbedUntrackedSources>

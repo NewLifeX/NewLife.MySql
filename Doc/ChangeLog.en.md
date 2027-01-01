@@ -4,6 +4,32 @@ Pure C# high-performance MySQL driver. Zero third-party dependencies, pipelined 
 
 ---
 
+## v1.7.2027.0101 (2027-01-01)
+
+### Refactoring and AOT Compatibility
+- **Entity mapping without dynamic code**: Property assignment in `ReadModelsAsync<T>` now uses reflection and type conversion under NativeAOT/trimming, while JIT keeps the compiled-expression fast path; verified with `IsDynamicCodeSupported=False`
+- **Schema trimming annotations**: Column-type flow now carries a targeted IL2072 suppression with its rationale, and the AOT smoke test asserts column types and values
+
+### Bug Fixes
+- **Localization registration on older target frameworks**: Adapt to the static-constructor path of the NewLife.Core 12.2 source generator so the main driver and EF6 register their tables automatically at module load on .NET Framework / netstandard; removed the duplicate ModuleInitializerAttribute shim from the EF6 project
+
+### CI and Tooling
+- Added the zstd analyzer gate, partial trim smoke test, and mobile trimming switch
+- Fixed the case-insensitive false positive in the README coverage gate that treated the ordinary Spanish/Portuguese word `todo` as an unfinished marker
+
+### Documentation and Collaboration
+- Synchronized the AOT section across all 11 README languages; reorganized the ecosystem map and refreshed multilingual README and NuGet package copy
+
+### Dependency Updates
+- NewLife.Core upgraded to 12.2.2027.101
+- Microsoft.SourceLink.GitHub upgraded to 11.0.101
+- Microsoft.EntityFrameworkCore.Relational upgraded to 10.0.16 (net10.0) and 11.0.1 (net11.0); net6.0 6.0.36 and net8.0 8.0.34 verified as the latest stable versions
+- ZstdSharp.Port upgraded to 0.9.1
+- Test and sample projects: NewLife.XCode upgraded to 12.4.2026.1201, NewLife.UnitTest to 1.2.2026.1201, Microsoft.NET.Test.Sdk to 18.13.0, and xunit.runner.visualstudio to 4.0.2; Benchmark's MySqlConnector upgraded to 3.1.1
+- BenchmarkDotNet 0.15.8, MySql.Data 26.10.0, EntityFramework 6.5.2, coverlet.collector 10.1.1, and xunit 2.9.3 verified as the latest stable versions
+
+---
+
 ## v1.7.2026.1201 (2026-12-01)
 
 > Supersedes v1.6.2026.1201, whose NewLife.Core dependency lagged behind the current ecosystem version. Features and package contents are identical to v1.6; only dependencies change.

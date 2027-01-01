@@ -34,7 +34,7 @@
     <RepositoryUrl>https://github.com/NewLifeX/NewLife.MySql</RepositoryUrl>
     <RepositoryType>git</RepositoryType>
     <PackageTags>MySQL;ADO.NET;database;driver;client;batch;bulk;MySqlBulkCopy;high-performance;async;MIT;XCode;国产;信创;高性能;批量;管道化;pipeline;OceanBase;TiDB;Doris;Aurora;CloudSQL;Geometry;compression;zlib;zstd;UnixSocket;WebAuthn;ORM;EF Core;DataReader;DataAdapter;DbBatch;NativeAOT;OpenTelemetry;Tracing;多语言;i18n;$(AssemblyName)</PackageTags>
-    <PackageReleaseNotes>新增 net11.0 目标框架与 zstd 压缩可选包 NewLife.MySql.Zstd，连接池自动回收空闲池；多语句默认开启，存储过程与批量语句开箱可用；支持超 16MB 报文分帧与二进制 DATETIME/TIME 微秒精度；SslMode 的 Verify 系列真正校验证书，消除 SQL 字面量拼接注入面并脱敏日志；修复连接池会话污染、Binlog 重连竞态、预编译与压缩路径等多处缺陷；逐行点查性能追平 MySqlConnector；依赖 NewLife.Core 12.1.2026.1201</PackageReleaseNotes>
+    <PackageReleaseNotes>实体映射在 NativeAOT/裁剪环境改用反射赋值，不再依赖 Expression.Compile；Schema 列类型流转补齐裁剪声明，AOT 冒烟增加列类型与取值断言；修复 .NET Framework 与 netstandard 下词表未自动注册；补齐 zstd 分析器门禁、partial trim 冒烟与移动端裁剪开关；修复 README 完整度门禁把西葡语普通词 todo 误判为占位标记的问题；依赖 NewLife.Core 12.2.2027.101</PackageReleaseNotes>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <PublishRepositoryUrl>true</PublishRepositoryUrl>
     <EmbedUntrackedSources>true</EmbedUntrackedSources>
