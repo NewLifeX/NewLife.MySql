@@ -4,6 +4,11 @@ on:
   push:
     tags: [ v* ]
   workflow_dispatch:
+    inputs:
+      version:
+        description: '版本后缀（格式 yyyy.MMdd，如 2027.0101）；留空按当天日期'
+        required: false
+        default: ''
 
 # 必须同时声明：缺 packages: write 会让 GitHub Packages 推送 403，缺 contents: write 无法创建 Release
 permissions:
@@ -26,8 +31,26 @@ jobs:
           8.x
           10.x
           11.x
-    - name: Get Version
-      run: echo "VERSION=$(date '+%Y.%m%d')" >> $GITHUB_ENV
+    - name: Resolve version
+      # tag 发布取标签版本后缀（v1.7.2027.0101 → 2027.0101），手工触发取指定后缀或当天日期
+      shell: bash
+      run: |
+        set -euo pipefail
+        if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+          full="${GITHUB_REF_NAME#v}"
+          prefix=$(sed -n 's:.*<VersionPrefix>\([^<]*\)</VersionPrefix>.*:\1:p' NewLife.MySql/NewLife.MySql.csproj | head -n 1)
+          if [[ "${full}" != "${prefix}."* ]]; then
+            echo "::error::标签 ${full} 与 VersionPrefix ${prefix} 不一致"
+            exit 1
+          fi
+          version="${full#"${prefix}".}"
+          echo "标签版本 ${full}，版本后缀 ${version}"
+        else
+          version="${{ inputs.version }}"
+          if [[ -z "${version}" ]]; then version=$(date '+%Y.%m%d'); fi
+          echo "手工触发版本后缀 ${version}"
+        fi
+        echo "VERSION=${version}" >> "$GITHUB_ENV"
     - name: Guard - 正式发布禁止预发布依赖
       run: |
         echo "校验打包工程的直接依赖与依赖闭包，禁止 beta/rc 等预发布版本..."
@@ -77,36 +100,16 @@ jobs:
       run: |
         dotnet nuget push ./out/*.nupkg --skip-duplicate --source https://nuget.pkg.github.com/NewLifeX/index.json --api-key ${{ github.token }}
     # NuGet.org Trusted Publishing（OIDC）：需在 nuget.org → Trusted Publishing
-    # 为 NewLifeX/NewLife.MySql + publish.yml 建立策略；OIDC 不可用时回退 secrets.nugetKey。
+    # 为 NewLifeX/NewLife.MySql + publish.yml 建立策略。
     - name: NuGet login (OIDC)
       id: nuget-login
-      continue-on-error: true
       uses: NuGet/login@v1
       with:
         user: BigStone
-    - name: Select NuGet credential
-      id: nuget-auth
-      shell: bash
-      env:
-        OIDC_KEY: ${{ steps.nuget-login.outputs.NUGET_API_KEY }}
-        FALLBACK_KEY: ${{ secrets.nugetKey }}
-      run: |
-        if [ -n "$OIDC_KEY" ]; then
-          echo "mode=OIDC" >> "$GITHUB_OUTPUT"
-          echo "key=$OIDC_KEY" >> "$GITHUB_OUTPUT"
-          echo "::notice::NuGet 认证：OIDC 受信任发布"
-        elif [ -n "$FALLBACK_KEY" ]; then
-          echo "mode=nugetKey" >> "$GITHUB_OUTPUT"
-          echo "key=$FALLBACK_KEY" >> "$GITHUB_OUTPUT"
-          echo "::warning::NuGet OIDC 登录失败，回退到 nugetKey；请检查 Trusted Publishing 策略"
-        else
-          echo "::error::NuGet OIDC 登录失败且未配置 nugetKey"
-          exit 1
-        fi
     - name: Publish to NuGet.org
       id: nuget
       run: |
-        dotnet nuget push ./out/*.nupkg --skip-duplicate --source https://api.nuget.org/v3/index.json --api-key ${{ steps.nuget-auth.outputs.key }}
+        dotnet nuget push ./out/*.nupkg --skip-duplicate --source https://api.nuget.org/v3/index.json --api-key ${{ steps.nuget-login.outputs.NUGET_API_KEY }}
     - name: Create GitHub Release
       id: release
       # 仅 tag 推送时创建；手工触发（master 无 tag）只发包
@@ -165,7 +168,6 @@ jobs:
       shell: pwsh
       run: |
         $rows = [ordered]@{
-          'NuGet 认证'      = '${{ steps.nuget-auth.outputs.mode }}'
           'GitHub Packages' = '${{ steps.ghpackages.outcome }}'
           'NuGet.org'       = '${{ steps.nuget.outcome }}'
           'GitHub Release'  = '${{ steps.release.outcome }}'
@@ -177,5 +179,5 @@ jobs:
           $lines += "| $k | $($marks[$o]) $o |"
         }
         $lines += ''
-        $lines += '> NuGet 认证优先 OIDC；OIDC 不可用时回退 nugetKey。GitHub Release 仅 tag 推送时创建，手工触发只发包。'
+        $lines += '> NuGet 使用 OIDC 受信任发布。GitHub Release 仅 tag 推送时创建，手工触发只发包。'
         $lines | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Encoding utf8 -Append
